@@ -1,17 +1,16 @@
 /**
  * The driver's instruments, as DOM over the driving view: position, lap and gap, the speed, the
  * start lights, the pit wall's cue, a line of words. The page tells it what is so on every frame;
- * it touches the document only when what it shows has changed, and the figures that change all the
- * time (speed, gaps) are written a few times a second, not sixty.
+ * it touches the document only when what it shows has changed, and the position and the gaps,
+ * which nobody could read any faster, are worked out a few times a second, not sixty.
  */
 import { LAP_M, WALL_M } from "/js/race/track.js"
 import { BASE, RACE_LAPS } from "/js/race/physics.js"
 import { runningOrder, LIGHTS } from "/js/race/raceday.js"
 
 const KMH = 3.6
-/** How often the position and gaps, and the speed, are written. */
+/** How often the position and the gaps are worked out. */
 const STANDING_MS = 150
-const SPEED_MS = 100
 
 /** `nodes` are the HUD's elements by id (drive.html); `view` is the driving view, which carries the car's figures as data attributes for anyone looking at the page from outside (the tests do). */
 export function createHud(nodes, view) {
@@ -23,7 +22,7 @@ export function createHud(nodes, view) {
   }
   const lamps = [...nodes.lights.children]
   /* What is on the screen now, so that a frame that changes nothing writes nothing. */
-  const was = { lightsHidden: null, lit: -1, go: null, cueHidden: null, lift: null, wide: null, crash: null, mode: -1, k1: NaN, k2: NaN, bar: -1, standingAt: 0, speedAt: 0 }
+  const was = { lightsHidden: null, lit: -1, go: null, cueHidden: null, lift: null, wide: null, crash: null, mode: -1, k1: NaN, k2: NaN, bar: -1, standingAt: 0, kmh: -1 }
   const flag = (node, name, key, on) => {
     if (was[key] === on) return
     was[key] = on
@@ -69,11 +68,12 @@ export function createHud(nodes, view) {
     }
   }
 
+  /** The speed is right on every frame (a crash reads 0 at once), and written only when the figure changes. */
   function speed(v) {
-    const stamp = performance.now()
-    if (stamp - was.speedAt <= SPEED_MS) return
-    was.speedAt = stamp
-    say(nodes.hudSpeed, String(Math.round(Math.abs(v) * KMH)))
+    const kmh = Math.round(Math.abs(v) * KMH)
+    if (kmh === was.kmh) return
+    was.kmh = kmh
+    nodes.hudSpeed.textContent = String(kmh)
   }
 
   const bar = (percent) => {

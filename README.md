@@ -1111,8 +1111,9 @@ Both race pages held 60 frames a second before and after, at normal speed and wi
 four times. What changed: the Node server sends text gzipped with an ETag made from the file's
 bytes and `cache-control: no-cache`, so a reload is a few bodiless 304s and an updated file is
 never served stale; each page names its modules with `rel="modulepreload"`, so they are fetched
-together; Host Controls and the readouts no longer load the simulation; the projector's tower and
-the driver's instruments are written only when a word changes, a few times a second; the road,
+together; Host Controls and the readouts no longer load the simulation; the projector's tower is
+brought up to date a few times a second, and it and the driver's instruments are written only when
+a word changes; the road,
 the cars and the tyre marks are kept as canvas paths and no arrays, objects or strings are made per
 frame (what is still allocated is the browser boxing the numbers handed to the canvas and the
 SVG). The server's work per request was already small and is unchanged. `tests/weight.test.js`
