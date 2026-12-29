@@ -1,8 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import * as C from "../public/js/catalog.js"
-import { boardFor, evaluate, effectiveTeam, choicesOf, allBoards, FIT_ZONE, FIT_BREACH_MAX, secondsTotal, teamSeconds, teamScore, tableResult, standings, betterSetup, lockedDials, isFinished, SECONDS_MAX } from "../public/js/model.js"
-import { BRIEFS, briefText } from "../public/js/briefs.js"
+import { boardFor, evaluate, effectiveTeam, choicesOf, allBoards, FIT_ZONE, FIT_BREACH_MAX, secondsTotal, teamSeconds, teamScore, tableResult, standings, betterSetup, lockedDials, isFinished, SECONDS_MAX, PENALTY_MIN, PENALTY_MAX } from "../public/js/model.js"
+import { BRIEFS, briefText, briefCoreWordCount, settingLines } from "../public/js/briefs.js"
 import { learnedFor } from "../public/js/report.js"
 import { GOOD, IDS, pick, finishedAt } from "./routes.js"
 
@@ -84,7 +84,8 @@ test("FIT: in the zone scores 80–100; crossing a cap or an FIA rule caps it at
   assert.ok(overCap.fit <= FIT_BREACH_MAX, `over the CapEx cap: FIT ${overCap.fit}`)
   const capex = overCap.caps.find((c) => c.id === "capex")
   assert.ok(capex.over > 0)
-  assert.match(capex.consequence, /Over the CapEx envelope by \$[\d.]+[kM]: the FIA would reject this budget\./)
+  assert.match(capex.consequence, /^Over the CapEx cap by \$[\d.]+[kM]: a time penalty, and the overspend comes out of the team's other tables\./)
+  assert.equal(overCap.overBudget, true, "over a money cap is a blown budget")
   assert.ok(capex.fix, "a cap breach names a one-dial fix")
   assert.match(capex.consequence, /would bring it back/)
   const fia = boardFor("network", { ...pick("network"), garage: "wifi" })
@@ -239,11 +240,15 @@ test("the hint keeps the facts and drops the verdicts: no setting is called a br
       const dial = C.decision(d.id)
       assert.equal(d.name, dial.name)
       assert.equal(d.what, dial.what)
-      assert.equal(d.settings.length, 3)
-      d.settings.forEach((line, i) => assert.ok(line.startsWith(`${dial.options[i].name}:`), `${d.id}: the hint lists settings in the dial's order ("${line}")`))
-      for (const line of [...d.settings, d.tradeOff]) assert.ok(!/breach|banned|\[FIA|sized to|well past|only the|legal options|Monday|ageing|\d+ nodes of|is \d+ cycles/i.test(line), `${d.id}: "${line}"`)
+      assert.deepEqual(Object.keys(d.settings).sort(), dial.options.map((o) => o.id).sort(), `${d.id}: one line per setting, by its id`)
+      const lines = settingLines(d)
+      lines.forEach((line, i) => assert.ok(line.startsWith(`${dial.options[i].name}:`), `${d.id}: each line starts with its setting's name ("${line}")`))
+      const turned = [...dial.options].reverse()
+      assert.deepEqual(settingLines(d, turned), turned.map((o) => d.settings[o.id]), "the brief lists a dial's settings in the order it is given")
+      for (const line of [...lines, d.tradeOff]) assert.ok(!/breach|banned|\[FIA|sized to|well past|only the|legal options|Monday|ageing|\d+ nodes of|is \d+ cycles/i.test(line), `${d.id}: "${line}"`)
     }
     assert.ok(/\$/.test(briefText(s.id)) && words(briefText(s.id)) > 350, `${s.id}: the figures are still there`)
+    assert.ok(briefCoreWordCount(s.id) <= 400, `${s.id}: the brief a team reads first is short enough to read standing (${briefCoreWordCount(s.id)} words)`)
   }
 })
 
@@ -257,7 +262,8 @@ test("what we learned: the four principles with how the room did on each", () =>
   assert.deepEqual(learned.map((l) => l.station), IDS)
   const by = Object.fromEntries(learned.map((l) => [l.station, l]))
   assert.equal(by.network.room, "2 of 2 teams finished in the zone (1 did not finish it).")
-  assert.equal(by.oem.room, "1 of 2 teams finished in the zone (1 did not finish it).")
+  assert.equal(by.oem.room, "1 of 2 teams finished in the zone, 1 blew the budget (1 did not finish it).")
+  assert.equal(by.oem.blown, 1)
   assert.equal(by.dc.room, "1 of 1 team finished in the zone (2 did not finish it).")
   assert.equal(by.dc.upgrades, 1)
   for (const l of learned) assert.ok(l.why === C.byId(C.STATIONS, l.station).lesson.why && l.provider.length > 10)
@@ -265,18 +271,21 @@ test("what we learned: the four principles with how the room did on each", () =>
   assert.equal(learnedFor({ settings: { stations: IDS }, teams: [{ name: "Z", choices: {} }] })[0].room, "No team finished this table.")
 })
 
-test("seconds found per lap: 0.00 on the standard setup, 0.25–0.35 in the zone, breaches not allowed", () => {
+test("seconds found per lap: 0.00 on the standard setup, 0.25–0.35 in the zone, a broken rule finds nothing and a blown budget costs time", () => {
   for (const budget of C.BUDGET_LEVELS.map((b) => b.id)) {
     for (const s of C.STATIONS) {
       const today = boardFor(s.id, C.BASELINE_CHOICES, budget)
-      assert.equal(today.seconds, 0, `${s.id}/${budget}: the standard setup finds nothing`)
+      /* Locked as it stands, the standard setup finds nothing; where a budget level puts it over a money cap, it is a blown budget like any other. */
+      if (today.overBudget) assert.ok(today.seconds < 0 && budget === "tight", `${s.id}/${budget}: only a Tight budget puts the standard setup over a cap`)
+      else assert.equal(today.seconds, 0, `${s.id}/${budget}: the standard setup finds nothing`)
       for (const b of allBoards(s.id, budget)) {
         assert.equal(typeof b.outcome, "string")
-        assert.ok(b.outcome.length > 10 && b.outcome.length < 90, `${s.id}: one plain-English outcome line (${b.outcome})`)
+        assert.ok(b.outcome.length > 10 && b.outcome.length < 95, `${s.id}: one plain-English outcome line (${b.outcome})`)
         if (b.status === "over" || b.status === "fia") {
           assert.equal(b.allowed, false)
-          assert.equal(b.seconds, 0, "a breach finds no time")
-          assert.match(b.outcome, /cap|limit|FIA/)
+          if (b.overBudget) assert.ok(b.seconds <= -PENALTY_MIN && b.seconds >= -PENALTY_MAX, `${s.id}: a blown budget costs ${PENALTY_MIN} to ${PENALTY_MAX} s (${b.seconds})`)
+          else assert.equal(b.seconds, 0, "a broken rule finds no time")
+          assert.match(b.outcome, /cap|limit|FIA|budget/)
         } else if (b.inZone) {
           assert.ok(b.allowed && b.seconds >= 0.25 && b.seconds <= 0.35, `${s.id}: in-zone ${b.seconds}`)
           assert.match(b.outcome, /^You've found 0\.\d\d s per lap and you're inside (both|every) caps?\.$/)

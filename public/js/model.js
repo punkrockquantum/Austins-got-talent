@@ -386,7 +386,7 @@ function outcomeOf(station, b) {
     const over = b.caps.filter((c) => c.unit === "$" && c.over > 0)
     const worst = [...over].sort((x, y) => y.over / y.full - x.over / x.full)[0]
     const penalty = overspendPenalty(worst.over / worst.full)
-    return { seconds: -penalty, allowed: false, outcome: `${over.map((c) => `Over the ${c.id === "capex" ? "CapEx" : "OpEx"} cap by ${money(c.over)}`).join(" and ")}: a time penalty of ${fmt(penalty)} per lap.` }
+    return { seconds: -penalty, allowed: false, outcome: `Over ${over.map((c) => `the ${c.id === "capex" ? "CapEx" : "OpEx"} cap by ${money(c.over)}`).join(" and ")}: a time penalty of ${fmt(penalty)} per lap.` }
   }
   if (b.status === "over" || b.status === "fia") {
     const fia = b.breaches.find((x) => x.kind === "fia")
@@ -440,6 +440,16 @@ function penaltiesFor(boards) {
 /* ------------------------------------------------------------ what the locked choices alone decide */
 
 const OUTLOOKS = new Map()
+const RULES = new Map()
+/** The FIA rules a table's settings can break, in rule order: the same list whatever is locked. */
+function rulesOf(stationId) {
+  if (!RULES.has(stationId)) {
+    const found = new Map()
+    for (const b of allBoards(stationId)) for (const x of b.breaches) if (x.kind === "fia" && !found.has(x.rule)) found.set(x.rule, x.rule)
+    RULES.set(stationId, [...found.keys()].sort())
+  }
+  return RULES.get(stationId)
+}
 
 /**
  * A table before its third choice locks: for every target and every cap, the range that is still
@@ -448,8 +458,10 @@ const OUTLOOKS = new Map()
  * them: nothing is read from the standard setup, so nothing here can give it away.
  *
  * Each target is `secured` (every remaining combination meets it), `open` (some do) or `missed`
- * (none can); each cap is `inside`, `open` or `over` in the same way; `fia` lists the rules that
- * every remaining combination breaks. With all three dials locked the spans are single values.
+ * (none can); each cap is `inside`, `open` or `over` in the same way; `rules` is every FIA rule the
+ * table's settings can break, each `kept`, `open` or `broken`, and `fia` lists the broken ones
+ * (the rules that every remaining combination breaks). With all three dials locked the spans are
+ * single values.
  */
 export function outlook(stationId, locked = {}, budgetId = C.DEFAULT_BUDGET, cut = NO_CUT) {
   const dials = C.decisionsFor(stationId)
@@ -488,7 +500,8 @@ export function outlook(stationId, locked = {}, budgetId = C.DEFAULT_BUDGET, cut
   })
   const first = cores[0].phys.fia
   const fia = first.filter((f) => cores.every((c) => c.phys.fia.some((x) => x.rule === f.rule))).map((f) => ({ rule: f.rule, text: f.text }))
-  const out = { station: stationId, budget: C.budgetFor(budgetId).id, locked: fixed, lockedCount: Object.keys(fixed).length, of: dials.length, combinations: cores.length, targets, caps, fia }
+  const rules = rulesOf(stationId).map((rule) => ({ rule, state: state(cores.filter((c) => !c.phys.fia.some((x) => x.rule === rule)).length, ["kept", "open", "broken"]) }))
+  const out = { station: stationId, budget: C.budgetFor(budgetId).id, locked: fixed, lockedCount: Object.keys(fixed).length, of: dials.length, combinations: cores.length, targets, caps, rules, fia }
   if (OUTLOOKS.size >= BOARDS_MAX) OUTLOOKS.clear()
   OUTLOOKS.set(key, out)
   return out

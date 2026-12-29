@@ -104,7 +104,24 @@ function gauge(t) {
 
 /* ------------------------------------------------------------ cap bars */
 
-const CAP_STATE = { inside: "Inside the cap whatever you choose next.", open: "", over: "Over the cap whatever you choose next." }
+/* Every state has its line, so the bar is the same height whatever is locked and nothing under it moves. */
+const CAP_STATE = { inside: "Inside the cap whatever you choose next.", open: "Depends on what you choose next.", over: "Over the cap whatever you choose next." }
+const RULE_STATE = { kept: "Kept", open: "Still open", broken: "Broken" }
+
+/** One FIA rule of the table: kept, still open or broken by the locked choices. Always there, the same size, so a lock never adds a line above the dials. */
+function ruleChip(r) {
+  const word = el("span", { class: "chip-state" })
+  const node = el("span", { class: "chip rule", "data-rule": r.rule }, el("b", {}, `FIA ${r.rule}`), word)
+  return {
+    node,
+    set: (x) => {
+      node.dataset.state = x.state
+      node.classList.toggle("fia", x.state === "broken")
+      node.classList.toggle("kept", x.state === "kept")
+      word.textContent = RULE_STATE[x.state]
+    },
+  }
+}
 const CAP_NAME = { capex: "CapEx vs this table's cap", opex: "Yearly OpEx vs this table's cap" }
 
 /**
@@ -253,7 +270,8 @@ export function createBoard({ stationId, team = null, budget = C.DEFAULT_BUDGET,
   progress.append(el("div", { class: "fit-ring" }, ring.root, el("span", { class: "fit-label" }, WORDS.locked.toUpperCase())), el("div", { class: "fit-words" }, status, sentence, hint))
   const gauges = first.targets.map(gauge)
   const bars = first.caps.map(capBar)
-  const chips = el("div", { class: "chips" })
+  const rules = first.rules.map(ruleChip)
+  const chips = el("div", { class: "chips" }, rules.map((r) => r.node))
   const dials = C.decisionsFor(stationId).map((d) => dial(d, optionOrder(team, d.id), { onDial }))
   const lockCount = el("b", { class: "lock-count", role: "status", "aria-live": "polite" })
   const node = el("div", { class: "board", id, "data-station": stationId, style: `--table:${station.color}` },
@@ -278,11 +296,12 @@ export function createBoard({ stationId, team = null, budget = C.DEFAULT_BUDGET,
     const certain = current.fia.length > 0 || current.caps.some((c) => c.state === "over")
     progress.className = `fit-box progress-box tone-${certain ? "bad" : count("secured") === current.targets.length ? "zone" : "open"}`
     status.textContent = WORDS.lockedCount(n, current.of)
-    sentence.textContent = `${count("secured")} of ${current.targets.length} targets secured, ${count("open")} still open${count("missed") ? `, ${count("missed")} out of reach` : ""}.`
+    /* Always the same words, so the line never wraps differently from one lock to the next. */
+    sentence.textContent = `Targets: ${count("secured")} secured · ${count("open")} still open · ${count("missed")} out of reach`
     hint.textContent = n < current.of ? WORDS.hintWaits : ""
     current.targets.forEach((t, i) => gauges[i].set(t))
     current.caps.forEach((c, i) => bars[i].set(c))
-    chips.replaceChildren(...current.fia.map((f) => el("span", { class: "chip fia" }, el("b", {}, `FIA ${f.rule}`), ` ${f.text.replace(/^FIA [\d.]+:?\s*/, "")}`)))
+    current.rules.forEach((r, i) => rules[i].set(r))
     for (const d of dials) d.set(current.locked[d.node.dataset.dial], closed)
     lockCount.textContent = n >= current.of ? `🔒 ${WORDS.allLocked}` : WORDS.lockedCount(n, current.of)
     lockCount.classList.toggle("all", n >= current.of)

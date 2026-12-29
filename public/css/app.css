@@ -260,7 +260,8 @@ svg.cota { width: 100%; height: auto; display: block; background: #0b0d12; borde
 .gauge-value { font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .gauge.ok .gauge-value { color: #86efac; }
 .gauge.missed .gauge-value { color: #fdba74; }
-.gauge-value { line-height: 1.15; min-height: 23px; }
+/* Room for a range on two lines, whatever is locked: a lock never changes a gauge's height. */
+.gauge-value { line-height: 1.15; min-height: 36px; display: grid; align-content: center; }
 .gauge:not(.exact):not(.pass) .gauge-value { font-size: 15px; }
 .gauge-name { font-size: 13px; font-weight: 800; }
 .gauge-sub { font-size: 11px; color: var(--muted); }
@@ -272,6 +273,10 @@ svg.cota { width: 100%; height: auto; display: block; background: #0b0d12; borde
 .caps { display: grid; gap: 8px; }
 .capbar-label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
 .capbar-label b { color: var(--text); font-variant-numeric: tabular-nums; }
+/* One line each, always: a longer range never wraps the label and pushes the dials down. */
+.capbar-label span, .capbar-label b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.capbar-label b { flex: none; max-width: 100%; }
+@media (max-width: 560px) { .capbar-label { display: grid; gap: 2px; } }
 .capbar-track { position: relative; height: 16px; border-radius: 999px; background: #262c38; margin-top: 4px; }
 .capbar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: #cbd5e1; transition: left 0.45s ease, width 0.45s ease, background 0.3s; }
 .capbar.inside .capbar-fill { background: var(--green); }
@@ -282,11 +287,15 @@ svg.cota { width: 100%; height: auto; display: block; background: #0b0d12; borde
 .capbar-line { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; background: #fff; border-radius: 2px; box-shadow: 0 0 0 2px #000; }
 .capbar.over .capbar-fill { background: var(--bad); }
 .capbar.over .capbar-label b { color: #fca5a5; }
-.capbar-consequence { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: #fca5a5; }
-.capbar-consequence:empty { display: none; }
+.capbar-consequence { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--muted); min-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.capbar.over .capbar-consequence { color: #fca5a5; }
+.capbar.inside .capbar-consequence { color: #86efac; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips:empty, .board-notes:empty { display: none; }
 .chip { font-size: 13px; padding: 6px 10px; border-radius: 10px; }
+.chip.rule { display: inline-flex; gap: 8px; align-items: baseline; background: var(--panel2); color: #cbd5e1; border: 1px solid var(--line); white-space: nowrap; }
+.chip-state { display: inline-block; min-width: 5.4em; font-weight: 800; }
+.chip.rule.kept { color: #86efac; border-color: #166534; }
 .chip.fia { background: #3d1414; color: #fecaca; border: 1px solid var(--bad); }
 .board-notes { margin: 0; color: var(--muted); }
 .legend { margin: 0; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

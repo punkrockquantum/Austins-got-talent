@@ -712,7 +712,7 @@ test("malformed, oversized and hostile sync requests are refused whole and chang
     { op: "lock", team: "t1", station: "dc", key: "power", value: "boost" },
   ] })
   assert.deepEqual(mixed.json.results.map((r) => (r.ok ? r.team || "ok" : r.error)), [
-    "That choice is locked: one tap decides it", "That is not a setting on this table", "That is not a setting on this table", "No such team",
+    "That choice is locked: a locked choice is final", "That is not a setting on this table", "That is not a setting on this table", "No such team",
     "Type a team name first", "Team names are 32 characters or fewer", "That team is not part of this game", "t1", "ok", "This table is finished: its three choices are final",
   ])
   const there = main.app.getState()

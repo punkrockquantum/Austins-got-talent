@@ -25,12 +25,17 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
   and so does the small pill in the corner of every page: `Linked to the main host` (every table and
   the big screen see what is done here) or `Not linked: results stay on this computer`.
 - **Teams** play in the page that opened (`http://localhost:8080/`): tap your table, add your team,
-  make three choices. If the pill says `Main host not reachable`, carry on: this computer keeps
+  then **read the brief, talk to your Solutions Architect, choose, confirm**. Every choice asks
+  "Are you sure?" before it locks. If the pill says `Main host not reachable`, carry on: this computer keeps
   everything and sends it by itself when the link is back.
 - **The race:** one of each team drives, with the arrow keys on a laptop or two thumbs on a phone.
 - **The host and the big screen:** **Host controls** and **Projector** are links at the bottom of
   that first page. On linked computers the event is run from the main host, and the page links to
   the main host's as well. Host controls asks for [the host PIN](#the-host-pin).
+- **One version everywhere.** Every computer and the main host must run the same version of the
+  game: before an event, download the ZIP again on each computer (and redeploy the main host). This
+  version renamed two settings and added the team budget rule; a game saved by the previous version
+  still loads, and is scored by the new rule.
 - **To stop**, close the window. The game is saved: starting again carries on where it was.
 - **Linking, for the organiser:** once the main host's address exists, put it on one line in
   `main-host.txt` in the Podium folder (do it on GitHub and every download is linked with nothing to
@@ -54,9 +59,11 @@ A team game for sales teams (a 60-minute session) about solving a Formula 1 team
 problems. It is built to be quick to understand and high energy: **there is nothing to set up and
 almost nothing to explain.** Once the server is running the game is open, and teams add themselves
 on the table iPads. Up to ten teams visit four tables. Each table is one customer problem: the team
-reads a three-line **mission card**, makes **three choices, one tap each** (each one locks the moment
-it is tapped), and gets its **result and the principle behind it** at once, in seconds found per lap.
-A team in the zone can argue its case to the table's Solutions Architect (SA) for an upgrade worth
+**reads the brief**, talks to the table's Solutions Architect (SA), makes **three choices** (each one
+asks "Are you sure?" and then locks for good), and gets its **result and the principle behind it**
+with the third, in seconds found per lap. The team has **one budget**: blow it at one table and it
+costs time, and leaves less to spend at the others.
+A team in the zone can argue its case to the table's SA for an upgrade worth
 1–2%. Each table builds one part of the team's car, and the session ends with a race that **one
 member of each team actually drives**, on an iPad or a phone, in the car the team built. Then every
 team gets a one-screen readout.
@@ -97,25 +104,36 @@ the real regulations.
 - **Tables:** four, one iPad each, each with its own Solutions Architect: Connectivity, OEMs,
   Datacenter & Power and the CFD Supercomputer.
 - **One outcome everywhere: Seconds found per lap.** The standard setup finds 0.00 s; a table in the
-  zone finds 0.25–0.35 s; a cap or FIA breach is *not allowed* and finds nothing. A team's total
+  zone finds 0.25–0.35 s; breaking an FIA rule or a power limit is *not allowed* and finds nothing;
+  **blowing the budget** (over a table's CapEx or yearly OpEx cap) is a **time penalty** of
+  0.10–0.40 s, and the overspend comes out of the caps at the team's other tables. A team's total
   (up to about 1.5 s with upgrades) is what the hub, the host's progress grid, the projector's
   **lap-time ladder**, the race and the readout all show.
-- **At each table, one screen:**
-  1. **The mission card:** three lines in large type, readable in five seconds: the problem, the
-     targets ("Latency 120 ms or less · Up 99.9% or more · FIA pass") and the caps (CapEx, yearly
-     OpEx, and the power limit where there is one), with the FIA rules in small print under them.
-  2. **The live scene, the gauges and the cap bars**, then **three dials with three settings each**.
-     Every setting shows its name, one plain sentence and its figures, so it can be chosen without
-     reading anything else. **Nothing is selected when the table opens, nothing marks a setting as
-     right, wrong or in use today, and each choice locks the moment you tap it**: you get one go.
-     The counter reads **Locked 1 of 3**; every lock moves the scene, the needles and the bars.
-  3. **Need a hint?** opens the table's brief in a drawer, without leaving the page. It is optional:
-     nothing waits for it.
-  4. **The verdict**, the instant the third choice locks, on the same screen: the seconds found per
+- **At each table: read the brief, talk to your SA, choose, confirm.**
+  1. **The brief comes first.** The first time a team opens a table it sees that table's brief (the
+     problem, the rules, the caps as they stand for that team, and the figures of every setting),
+     with one button, **Go to the choices**. There is no timer on it, and **Read the brief** on the
+     mission card opens it again at any time, in a drawer over the page.
+  2. **The mission card:** the problem, the targets ("Latency 120 ms or less · Up 99.9% or more ·
+     FIA pass"), the caps (CapEx, yearly OpEx, and the power limit where there is one), the FIA
+     rules in small print, and the budget rule in one sentence.
+  3. **The scene, the gauges and the cap bars**, then **three dials with three settings each**.
+     Every setting shows its name, one plain sentence and its figures. **Nothing is selected when
+     the table opens, and nothing on the screen says or hints which settings the customer has
+     today.** Each team sees each dial's settings in its own order, so position tells nothing
+     either. Until the third lock the board shows only what the locked choices decide: for each
+     target and cap, the **band that is still possible**, narrowing with every lock.
+  4. **"Are you sure?"** Tapping a setting locks nothing: it opens a confirmation that names the
+     decision and the setting, says that it locks and cannot be changed, and offers **Back to the
+     brief** (which opens the brief at that decision) or **Lock it in**. Closing it any other way
+     locks nothing. The counter reads **Locked 1 of 3**.
+  5. **The verdict**, the instant the third choice locks, on the same screen: the seconds found per
      lap in very large type with the FIT ring and a one-word status (*In the zone*, *Close*, *Off
-     target*, *Not allowed*), each target hit or missed, **what would have found more time**, **the
-     principle**, one question to **talk through with your Solutions Architect**, the team's
-     standing and **Next table**. It is still there when the team comes back.
+     target*, *Not allowed*, *Budget blown*), each target hit or missed, what a blown budget cost
+     here and will cost at the other tables, the **comparison with the customer's setup today**,
+     **what would have found more time**, **the principle**, one question to **talk through with
+     your Solutions Architect**, the team's standing and **Next table**. It is still there when the
+     team comes back.
 - **A table counts the moment its third choice locks.** Nobody approves it and nothing reopens. A
   table that is not finished stays on **the standard setup** (the customer's existing
   infrastructure, 0.00 s), and the readout says so.
@@ -125,8 +143,8 @@ the real regulations.
   sound design).
 - **Each table builds one part of the car:** CFD Supercomputer is **aero grip**, Datacenter & Power
   is **power**, OEMs is **consistency**, Connectivity is the **pit wall**. In the zone is a clear
-  advantage, an upgrade adds to it, a breach costs that attribute and a start penalty, and a table
-  not played is the standard car.
+  advantage, an upgrade adds to it, a blown budget or a broken rule costs that attribute and a start
+  penalty, and a table not played is the standard car.
 - **Enter the race.** When a team has done as many tables as it can, it taps **Enter the race** on
   its hub. That locks its car. One member then taps **Drive**, there or on a phone.
 - **The finale:** five red lights, then **three laps of Austin, driven live**: up accelerates, down
@@ -140,7 +158,7 @@ the real regulations.
 ## 2. The session and the optional timer
 
 The session needs no host to begin. The moment the server runs, every table is open: teams add
-themselves, read the mission card and make their choices. By default there is **No timer**; the
+themselves, read the brief and make their choices. By default there is **No timer**; the
 header of every screen says so, in the place where a countdown would be.
 
 | Phase | Clock shows | What happens |
@@ -249,8 +267,11 @@ a table counts the moment its third choice locks. The SA view shows:
   seconds found and status, so the choices can be validated at a glance;
 - on a team **in the zone**: **Add upgrade**, which offers the table's upgrades; one tap adds one.
   One upgrade per team per table; it cannot be changed or removed;
-- on a team **not in the zone**: why (the missed target or the breach), and no upgrade;
-- the teams that have not finished the table, and the table's hint for reference.
+- on a team **not in the zone**: why (the missed target, the broken rule or the blown budget with
+  its time penalty), and no upgrade;
+- the teams that have not finished the table, each with any reduction of its caps here after an
+  overspend elsewhere, and the brief the teams read first, for reference. The SA view names every
+  choice; it does not show the order a team sees on its dials (each team has its own).
 
 The server refuses SA actions for any other table, and checks every rule itself: the table finished,
 in the zone, not upgraded already.
@@ -287,18 +308,68 @@ moves every table's CapEx and OpEx cap lines, never the physical power limits.
 | Standard (default) | The season's allowance | Two to five answers per table. |
 | Generous | 125% of Standard | Premium options come within reach (for example buying Dell, HPE or Lenovo outright, or dark fibre). |
 
-Each table has its own slice of the infrastructure allowance, so a board is self-contained: what you
-see on the table is everything that scores it.
+### One budget per team: blowing it costs time, here and at the other tables
+
+Each table has its own slice of the infrastructure allowance (its CapEx cap and its yearly OpEx
+cap), and the slices belong to one team budget. Going over either money cap at a table is
+**blowing the budget** (`budgetLedger` in `public/js/model.js`):
+
+- **A time penalty at that table**, in place of seconds found: **0.10 s per lap** for any overspend,
+  rising in a straight line to **0.30 s** when the worse of the two caps is over by half of that
+  cap or more.
+- **The overspend is clawed back from the team's other tables.** Every table the team has not
+  finished yet gives up part of the same cap (CapEx for a CapEx overspend, OpEx for OpEx), each in
+  proportion to what it can spare. Those tables say so on the brief, the mission card and the cap
+  bars ("Budget reduced by $300k of CapEx after the overspend at OEMs"), and so does the team hub,
+  so a team knows before it walks to the next table.
+- **It stays winnable.** A table never gives up more than half of a cap, and never more than would
+  leave its cheapest in-zone answer outside the caps: at every budget level, with the largest
+  possible reduction, every table still has at least one combination that fits its caps and is in
+  the zone (a test proves it by trying them all). The most a table can give up, CapEx / OpEx:
+
+  | Level | Connectivity | OEMs | Datacenter & Power | CFD Supercomputer |
+  | --- | --- | --- | --- | --- |
+  | Tight | $255k / $75k | $1.445M / $135k | $425k / $10k | $60k / $125k |
+  | Standard | $300k / $180k | $1.7M / $380k | $500k / $160k | $600k / $200k |
+  | Generous | $375k / $355k | $2.125M / $895k | $625k / $410k | $1.5M / $312k |
+
+- **What cannot be clawed back becomes time.** If the other tables cannot cover the overspend (or
+  there is no table left), the rest adds up to **0.10 s** more, in proportion to the share that was
+  not recovered. So one table can cost at most **0.40 s per lap**.
+- **Worked example (Standard):** a team buys NVIDIA DGX outright with 4-hour support at OEMs: $6.5M
+  against a $3.4M CapEx cap, $3.1M over (91% of the cap). Penalty 0.30 s. Connectivity gives up
+  $300k of CapEx, Datacenter & Power $500k and CFD $600k; $1.7M cannot be recovered, which adds
+  0.05 s. The table costs the team **0.35 s per lap**, and its three other tables have less to
+  spend.
+- **The order is the order the team's tables finished in**, worked out by the server from the
+  choices alone; nothing extra is saved. On linked computers the main host's order and figures are
+  the truth, and every laptop adopts them. The host's budget level is part of the sum (it can only
+  change before the first lock, as before).
+- **In the race** a blown budget also costs that table's car attribute (−3%) and an FIA start
+  penalty, as any table that is not allowed does. Together that is firm, not fatal: the team can
+  still race and win places back.
+- Over a **power limit** or breaking an **FIA rule** is still *not allowed*: the table finds 0.00 s,
+  with no time penalty and nothing taken from other tables.
+
+It shows on the verdict (what it cost here, and where the rest comes from), the hub, the SA's and
+the host's grids, the projector's ticker ("… blew the budget at OEMs: 0.35 s time penalty, and less
+to spend at its other tables") and ladder, the readouts and **What we learned** ("7 of 9 teams
+stayed inside every budget").
 
 ---
 
 ## 5. The four tables
 
 Each table has a mission card, 2–3 targets, its cap lines, three dials, a principle, a question for
-the SA conversation and two or three upgrades. Settings are listed in the order the dial shows them:
-a plain order (cost, size or kind), never best first. Nothing on a table marks the standard setup;
-it is marked ★ here only so this page can describe the model. The hints (`public/js/briefs.js`,
-440–510 words each) carry every figure in plain English, and no verdicts.
+the SA conversation and two or three upgrades. Settings are listed here in the catalog's order.
+**On a team's screen each dial's three settings are shuffled**, deterministically from the team's
+name and the dial (`optionOrder` in `public/js/model.js`): the same on every device and after a
+reload for that team, different between teams, so position is never a clue and cannot be copied.
+The brief lists a dial's settings in the same order that team sees on the dial; the SA and host
+views name the choices. (A host who renames a team reshuffles its dials.) Nothing a team can see
+before its verdict marks or describes the standard setup; it is marked ★ here only so this page can
+describe the model. The briefs (`public/js/briefs.js`, 340–380 words to read before choosing, plus
+further reading) carry every figure in plain English, and no verdicts.
 
 ### Connectivity (`network`): Connectivity Solutions Architect
 
@@ -321,7 +392,7 @@ garage by wire.
 
 *Problem:* refresh the hardware this season without blowing the CapEx envelope or the yearly cost cap.
 *Caps:* CapEx $3.4M, OpEx $1.9M a year.
-*Targets:* performance 2.0× today or more · race-weekend fix time 4 hours or less · lead time 12 weeks
+*Targets:* performance 2.0× the old servers or more · race-weekend fix time 4 hours or less · lead time 12 weeks
 or less.
 
 | Dial | Settings |
@@ -345,7 +416,7 @@ parts locker (+1.0%).
 | --- | --- |
 | Where it lives | Cheap-power region (2,000 kW, one grid feed) · ★ Factory server room (300 kW, one feed) · Colo near the factory (1,500 kW, N+1) |
 | Cooling | ★ Air · Rear-door water · Direct-to-chip liquid |
-| Power setting | Capped at 85% · ★ Standard · Max boost |
+| Power setting | Capped at 85% · ★ Rated power · Max boost |
 
 *Principle:* chips only run at full speed when power and cooling keep up, with a backup.
 *Upgrades:* Warm-water loop tuning (+2.0%) · Free-cooling economiser (+1.5%) · Per-rack power
@@ -410,17 +481,23 @@ tab is hidden or the device asks for reduced motion. Thumbnails (the verdict, th
 | CFD Supercomputer | An F1 car in a **wind tunnel**, a tunnel display and an "Aero efficiencies found this week" counter | Streamline count follows design cycles; the flow turns smooth once nodes are fed (≥ 90%) and cycles reach 10; downforce arrows grow; the display shows "Lap time −0.xx s"; over the FIA cap a red FIA 2.4 flag flashes and cycles read "not allowed". |
 | Datacenter & Power | A hall cross-section with six racks, a PUE meter and a power meter against the kW available | Rack glow follows GPU speed; throttled racks dim and read "GPUs running at 70%"; heat shimmer with air cooling (throttled or boosted); air flow, rear-door strips or liquid loops by cooling; N+1 generators appear at the colo. |
 | Connectivity | COTA on the left, the factory on the right, packets travelling between them | Packet speed follows latency ("Strategy call lands in 110 ms"); a second path appears with two paths, a satellite and a third path with satellite backup; packets drop on the public internet or a single tunnel; garage Wi-Fi flashes an FIA 5.2 flag; an edge cache appears in the garage. |
-| OEMs | A rack row, a performance bar against 2× today, CapEx and OpEx jars, a support clock and a lead-time calendar | Old servers slide out for current-generation or DGX ones; the bar fills; the jars fill by payment model (buy, lease, as-a-service); the clock reads 72 h, next day or 4 h; the delivery marker moves against the first race. |
+| OEMs | A rack row, a performance bar against 2× the old servers, CapEx and OpEx jars, a support clock and a lead-time calendar | Old servers slide out for current-generation or DGX ones; the bar fills; the jars fill by payment model (buy, lease, as-a-service); the clock reads 72 h, next day or 4 h; the delivery marker moves against the first race. |
 
-**While a team is choosing, the table gives readings, not answers.** A scene never names the setting
-of a dial that is not locked yet, and carries one label per **locked** dial (8 words or fewer) with
-the seconds that dial found, for example "Liquid cooling: GPUs at 100% (+0.19 s)". The gauges keep
-an unlabelled grey mark where the table starts. Only a rule that a locked dial breaks is called out;
-the advice that names a setting ("a private cross-connect would fix that") waits for the verdict.
+**While a team is choosing, the table shows what is still possible, not where it started.** Before
+the third lock, nothing on the screen is worked out from the standard setup (`outlook` in
+`public/js/model.js` tries every combination of the dials that are still open): each gauge and cap
+bar shows the **band** its value can still land in, which narrows with every lock and becomes a
+needle at the verdict; a target reads *Secured*, *Still open* or *Out of reach*; the ring counts
+locks, not FIT. The scene draws only what locked dials decide and carries one label per **locked**
+dial, the choice's name. A rule or a cap that every remaining combination breaks is called out
+("Over budget, as it stands"). The labels with the seconds each dial found, for example "Liquid
+cooling: GPUs at 100% (+0.19 s)", the comparison with today and the advice that names a setting
+("a private cross-connect would fix that") all wait for the verdict.
 
 **Seconds found per lap** (`outcomeOf` in `public/js/model.js`), per finished table:
 
-- a cap or FIA breach: **0.00 s, not allowed** ("Over the CapEx cap: the FIA would reject this");
+- over a power limit or breaking an FIA rule: **0.00 s, not allowed**;
+- over the CapEx or yearly OpEx cap: **a time penalty of 0.10–0.40 s** (the budget rule in section 4);
 - in the zone: **0.25 + 0.10 × (FIT − 80) ÷ 20**, so 0.25–0.35 s (more spare budget, more time);
 - otherwise: **0.20 × progress from the standard setup's FIT towards 80**, so 0.00–0.20 s, with the
   line naming the worst miss ("Latency too high: the strategy call arrives too late");
@@ -468,7 +545,7 @@ standard car:
 | Not played, or not finished | ±0%: the standard car. |
 | Finished, in the zone | **+3% to +5%**, rising with FIT (FIT 80 is +3%, FIT 100 is +5%). |
 | Finished, off target | **0% to +1.5%**, by how close it came. |
-| Not allowed (a cap or FIA breach) | **−3%**, and an **FIA start penalty**: the car is held on the grid after lights out, 1.5 s for one such table, 2 s for more. |
+| Not allowed (a blown budget, a power limit or an FIA breach) | **−3%**, and an **FIA start penalty**: the car is held on the grid after lights out, 1.5 s for one such table, 2 s for more. |
 | An upgrade from the Solutions Architect | adds its **1.0–2.0%** on top. |
 
 The hub, the driver's page and the projector show the four attributes as bars, each with its reason
@@ -758,7 +835,7 @@ link changes.
   on a laptop whose clock is wrong.
 - **The main host is the authority and believes nothing.** A change from a linked computer goes
   through the same checks as a tap on the main host itself (the name rules, ten teams, a setting
-  that exists on that table, one tap per dial, a finished table, an entered team, the timer). The
+  that exists on that table, one choice per dial, a finished table, an entered team, the timer). The
   main host works out every result, FIT, seconds and position itself from the choices: a linked
   computer never sends a score, and one that did would be ignored.
 - **The same dial locked differently on two computers** while they were apart: the first to reach
@@ -817,7 +894,8 @@ else, so the hosted game can be a main host and can never start linking.
 - [ ] Four iPads on their table pages, each showing **Add your team**. A test team added on one iPad
       appears in the list on the others.
 - [ ] Projector on `/race.html`, showing "No timer" and the lap-time ladder as teams appear.
-- [ ] One table rehearsed: Add your team → mission card → three taps (Locked 3 of 3) → the verdict →
+- [ ] One table rehearsed: Add your team → the brief → **Go to the choices** → three choices, each
+      confirmed with **Lock it in** (Locked 3 of 3) → the verdict →
       on the SA's phone, **Add upgrade** → the upgrade appears on the team's verdict → Next table.
 - [ ] If you want a countdown: **Start timer**, then **Reset timer**, tried once.
 - [ ] One race rehearsed: **Enter the race** on a hub → **Drive** → **Take the wheel** on a phone →
@@ -948,11 +1026,11 @@ public/index.html        landing page            public/station.html   team hub 
 public/host.html         host controls / SA view  public/race.html     projector: ladder, grid, live race, readouts
 public/drive.html        the driver's page
 public/js/catalog.js     tables, mission cards, targets, caps, dials, upgrades, questions, budget levels (the game data)
-public/js/model.js       boardFor(): gauges, cap bars, FIA chips, FIT, seconds found; finished tables, upgrades, standings, betterSetup()
+public/js/model.js       boardFor(): gauges, cap bars, FIA chips, FIT, seconds found; outlook() while choosing; optionOrder(); budgetLedger(); finished tables, upgrades, standings, betterSetup()
 public/js/scene.js       the live scenario per table (wind tunnel, hall, data path, rack row) and its labels
-public/js/board.js       the board (scene, SVG gauges, cap bars, FIT ring, dials), shared by the table and the readout
-public/js/station.js     the team's screen: choose or add a team, the hub, the table, the verdict, the hint drawer
-public/js/briefs.js, briefview.js   the four hints (situation, wants, rules, decisions, provider, words to know)
+public/js/board.js       the deciding board (scene, SVG gauges and cap bars as bands, lock ring, shuffled dials)
+public/js/station.js     the team's screen: choose or add a team, the hub, the brief first, the table, "Are you sure?", the verdict
+public/js/briefs.js, briefview.js   the four briefs (situation, wants, rules, decisions; provider and words to know as further reading)
 public/js/session.js     the phase (open, play, paused, ended, race, readout) and the countdown: the single source
 public/js/car.js         the car: one attribute per table, from its result and any upgrade
 public/js/track.js       the circuit: cota.js's centreline as a road with a width (tarmac, kerb, run-off, barrier), and the racing line
@@ -1057,7 +1135,7 @@ The suites (`node:test`, no dependencies) cover:
 
 - **Catalog and model:** 4 tables × 3 dials × 3 settings, the word limits (problem ≤ 20 words, setting
   ≤ 12, why/how ≤ 18), neutral option wording with no marker of the standard setup and the best
-  answer not always in the same place, the hints stripped of verdicts, FIT (a cap or FIA breach caps
+  answer not always in the same place, the briefs stripped of verdicts, FIT (a cap or FIA breach caps
   it at 40), at least two in-zone answers per table inside the caps, the standard setup out of the
   zone everywhere, the budget level moving the cap lines, finished tables and upgrades in the team
   total, the closest better setup, and What we learned.
@@ -1169,8 +1247,9 @@ The suites (`node:test`, no dependencies) cover:
   times what a healthy machine needs before it fails, saying what it was waiting for. The suite
   passes with every file running at once on a single core.
 - **Browser** (headless Chrome, skipped if Chrome is not installed): from an empty game with no host
-  action, a team adds itself on a table iPad, sees the mission card with nothing selected and nothing
-  marked, opens and closes the hint without the page moving, locks three dials (the page holds still
+  action, a team adds itself on a table iPad, sees the brief first, then the mission card with
+  nothing selected and nothing marked, taps a setting and gets "Are you sure?" (back to the brief,
+  cancel, Escape and a double tap lock nothing), confirms three choices (the page holds still
   across polls and locks), gets its verdict, and finds it again after a reload; the hub, the
   projector's ladder and ticker show the result; the SA adds an upgrade from a phone; the host
   controls open behind one masked PIN field and start and reset the timer; then the race: a team

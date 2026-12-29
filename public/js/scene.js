@@ -440,7 +440,7 @@ const LABELS = {
     garage: (b) => ({ wifi: "Garage Wi-Fi: breaks FIA 5.2", umbilical: "Wired umbilical: legal and steady", edge: "Edge cache: −20 ms in garage" })[b.choices.garage],
   },
   oem: {
-    vendor: (b) => `${{ lastgen: "Last-gen kit", tier1: "Dell/HPE/Lenovo", dgx: "NVIDIA DGX" }[b.choices.vendor]}: ${b.values.perf.toFixed(1)}× the old servers' performance`,
+    vendor: (b) => `${{ lastgen: "Last-gen kit", tier1: "Dell/HPE/Lenovo", dgx: "NVIDIA DGX" }[b.choices.vendor]}: ${b.values.perf.toFixed(1)}× the old servers`,
     payment: (b) => (b.payment === "buy" ? `Buy outright: ${money(b.caps.find((c) => c.id === "capex").used)} CapEx now` : `${b.payment === "aas" ? "As-a-service" : "Lease"}: ${money(b.caps.find((c) => c.id === "opex").used)} a year`),
     support: (b) => ({ basic: "Basic support: 72 h fixes", nbd: "Next-day support: 24 h fixes", "4h": "4-hour support: 4 h fixes" })[b.choices.support],
   },

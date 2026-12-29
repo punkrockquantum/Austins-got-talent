@@ -1,6 +1,6 @@
 /**
  * The real pages in a real (headless) Chrome, from a brand-new empty game with no host action: a
- * team adds itself, reads the mission card, makes three one-shot choices and gets its verdict; the
+ * team adds itself, reads the brief, makes three confirmed choices and gets its verdict; the
  * hub, the projector, the Solutions Architect's phone and the host controls all follow. The page
  * never moves while polling or locking, and nothing marks a setting as right, wrong or in use today.
  * Skipped when Chrome is not installed (set PODIUM_CHROME to point at one).
@@ -13,7 +13,10 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createApp, DEFAULT_PINS } from "../server.mjs"
 import * as C from "../public/js/catalog.js"
+import { optionOrder } from "../public/js/model.js"
+import { BRIEFS, BUDGET_RULE, settingLines } from "../public/js/briefs.js"
 import { findChrome, launchChrome, PATIENCE } from "./helpers/chrome.js"
+import { toChoices, tapSetting, choose, optionSelector } from "./helpers/table.js"
 
 const chromeBinary = findChrome()
 const skip = chromeBinary ? false : "Chrome is not installed (set PODIUM_CHROME)"
@@ -66,16 +69,17 @@ async function lock(teamId, station, choices) {
   return last
 }
 
-test("the table, from an empty game: add your team → mission card → nothing selected or marked → the hint → three locks, the page holding still → the verdict → the hub and the projector", { skip, timeout: TIMEOUT }, async () => {
+test("the table, from an empty game: add your team → the brief first → the mission card, nothing selected or marked → Are you sure? (back to the brief, cancel, a double tap lock nothing) → three confirmed locks, the page holding still → the verdict → the hub and the projector", { skip, timeout: TIMEOUT }, async () => {
   const page = await chrome.page()
   const station = C.byId(C.STATIONS, "compute")
+  const red = { name: "Red" }
   try {
     /* A brand-new game: no host has done anything, no timer, no teams. */
     const fresh = await stateNow()
     assert.equal(fresh.teams.length, 0, "the game starts with no teams")
     assert.equal(fresh.clock.status, "open", "and no timer")
 
-    /* Add your team: type a name, tap once, and the table is open. */
+    /* Add your team: type a name, tap once, and the table's brief is what the team sees. */
     await page.goto(`${base}/station.html?station=compute`)
     await page.waitFor(`document.getElementById("teamName")`, 8000, "the Add your team box")
     assert.ok((await text(page, "#noTeams")).includes("No teams yet"), "an empty list says so")
@@ -87,9 +91,26 @@ test("the table, from an empty game: add your team → mission card → nothing 
     assert.equal((await stateNow()).teams.length, 0, "an empty name adds nobody")
     await page.type("#teamName", "  Red  ")
     await page.click("#addTeam")
-    await page.waitFor(`document.getElementById("missionCard") && document.querySelectorAll("#tableBoard .dial").length === 3`, 8000, "the table: mission card and three dials")
+    await page.waitFor(`document.getElementById("briefFirst")`, 8000, "the brief, first")
     assert.deepEqual((await stateNow()).teams.map((t) => [t.id, t.name]), [["t1", "Red"]], "the team is on the server, trimmed")
-    assert.equal(await count(page, ".tab, #readBrief, #briefGate"), 0, "no Brief, Tune and Pitch tabs, and no brief to read first")
+    assert.equal(await count(page, "#tableBoard, #missionCard, .seg-btn"), 0, "a new team sees the brief before any choice")
+    assert.ok((await text(page, "#briefFirst")).includes(BRIEFS.compute.situation[0]), "it is this table's brief")
+    assert.ok((await text(page, "#briefFirst")).includes(BUDGET_RULE), "with the budget rule, stated once and plainly")
+    assert.match(await text(page, "#briefFirst"), /This table's caps: \$3\.6M of CapEx and \$500k of yearly OpEx\./, "and the caps as they stand for this team")
+    assert.equal(await text(page, "#briefGo"), "Go to the choices")
+    assert.equal(await disabled(page, "#briefGo"), false, "one clear action, and no timer on it")
+    assert.equal(await count(page, "#briefFirst button"), 1, "one action only")
+    /* The brief lists each decision's settings in the order this team's dials will show them. */
+    const briefOrder = await page.evaluate(`Object.fromEntries([...document.querySelectorAll("#briefFirst .brief-decision")].map((d) => [d.dataset.decision, [...d.querySelectorAll("ul li")].map((li) => li.textContent)]))`)
+    for (const d of C.decisionsFor("compute")) assert.deepEqual(briefOrder[d.id], settingLines(BRIEFS.compute.decisions.find((x) => x.id === d.id), optionOrder(red, d.id)), `the brief lists ${d.id} in Red's order`)
+    /* A reload before going on shows the brief again: it has not been read yet. */
+    await page.goto(`${base}/station.html?station=compute`)
+    await page.waitFor(`document.getElementById("briefFirst")`, 8000, "the brief again after a reload")
+    await page.click("#briefGo")
+    await page.waitFor(`document.getElementById("missionCard") && document.querySelectorAll("#tableBoard .dial").length === 3`, 8000, "the table: mission card and three dials")
+    assert.equal(await scrollY(page), 0, "the choices start at the top")
+    assert.equal(await count(page, ".tab, #readBrief, #briefGate, #briefFirst"), 0, "no Brief, Tune and Pitch tabs, and the brief has made way")
+    assert.deepEqual(Object.keys((await stateNow()).teams[0].choices), [], "reading the brief locked nothing: the server knows nothing of it")
 
     /* A second iPad sees Red in its list, and a second team adds itself there: no host involved. */
     const other = await chrome.page()
@@ -101,6 +122,7 @@ test("the table, from an empty game: add your team → mission card → nothing 
       await other.waitFor(`(document.getElementById("addTeamError")?.textContent || "").includes("already a team called")`, 8000, "the duplicate-name message")
       await other.type("#teamName", "Blue")
       await other.click("#addTeam")
+      assert.equal(await toChoices(other), true, "Blue's table opens on its brief too")
       await other.waitFor(`document.getElementById("missionCard")`, 8000, "Blue's table")
       assert.equal(await text(other, "#stationName"), "Datacenter & Power", "a table iPad goes straight to its table once the team is chosen")
       assert.deepEqual((await stateNow()).teams.map((t) => t.name), ["Red", "Blue"])
@@ -114,21 +136,22 @@ test("the table, from an empty game: add your team → mission card → nothing 
     for (const t of station.targets) assert.ok((await text(page, "#missionTargets")).includes(t.card), `the card names the target "${t.card}"`)
     assert.match(await text(page, "#missionCaps"), /CapEx \$3\.6M · OpEx \$500k a year · power 400 kW/)
     assert.ok((await text(page, "#missionRules")).includes("FIA 2.4"), "the rules are on the card")
+    assert.equal(await text(page, "#missionBudget"), BUDGET_RULE, "and so is the budget rule")
     assert.ok((await text(page, "#teamStrip")).includes("Red"), "the strip names the team")
     assert.equal(await count(page, "#teamStrip .strip-tile"), 4, "and shows the four tables")
     assert.ok((await text(page, '#teamStrip .strip-tile[data-station="compute"]')).includes("Not started"))
     assert.ok(await page.evaluate(`document.getElementById("missionCard").getBoundingClientRect().bottom < innerHeight`), "the mission card is on screen without scrolling")
 
-    /* Nothing is selected, and nothing marks a setting as right, wrong or in use today. */
+    /* Nothing is selected, nothing marks a setting as right, wrong or in use today, and each dial is in Red's own order. */
     assert.equal(await count(page, "#tableBoard .seg-btn"), 9)
     assert.equal(await count(page, ".seg-btn.on"), 0, "nothing is selected when the table opens")
     assert.equal(await count(page, ".dial.open"), 3, "all three dials are open")
-    assert.equal(await text(page, '[data-dial="size"] .dial-setting'), "Tap once to lock")
+    assert.equal(await text(page, '[data-dial="size"] .dial-setting'), "Tap a setting to choose")
     assert.equal(await text(page, ".lock-count"), "Locked 0 of 3")
-    assert.ok((await text(page, ".lock-row")).includes("Each choice locks the moment you tap it"), "the one-line rule is next to the counter")
+    assert.ok((await text(page, ".lock-row")).includes("Read the brief, talk to your SA, choose, confirm."), "the rhythm is next to the counter")
     const options = await page.evaluate(`[...document.querySelectorAll("#tableBoard .seg-btn")].map((b) => {
       const s = getComputedStyle(b)
-      return { id: b.dataset.option, text: b.textContent, parts: [...b.children].map((c) => c.className).join(" "), look: [s.backgroundColor, s.borderTopColor, s.borderTopStyle, s.opacity, s.color, getComputedStyle(b.querySelector(".opt-name")).fontWeight].join("|"), h: b.getBoundingClientRect().height }
+      return { dial: b.closest(".dial").dataset.dial, id: b.dataset.option, text: b.textContent, parts: [...b.children].map((c) => c.className).join(" "), look: [s.backgroundColor, s.borderTopColor, s.borderTopStyle, s.opacity, s.color, getComputedStyle(b.querySelector(".opt-name")).fontWeight].join("|"), h: b.getBoundingClientRect().height }
     })`)
     for (const o of options) {
       assert.ok(!/today|current|FIA \d|breaks|banned|illegal|recommended|✓|★/i.test(o.text.replace(/% of the FIA cap/, "")), `the setting "${o.text}" carries a marker or a judgement`)
@@ -136,25 +159,28 @@ test("the table, from an empty game: add your team → mission card → nothing 
       assert.equal(o.look, options[0].look, `"${o.id}" is styled like every other setting`)
       assert.ok(o.h >= 44, `"${o.id}" is a ${o.h}px tap target`)
     }
-    assert.equal(await count(page, ".seg-today, .seg-fia, .seg-ghost, .dial-why, .dial-how"), 0, "no today marker, FIA tag or advice on a dial")
+    for (const d of C.decisionsFor("compute")) assert.deepEqual(options.filter((o) => o.dial === d.id).map((o) => o.id), optionOrder(red, d.id).map((o) => o.id), `${d.id}: the dial shows Red's order, the same as its brief`)
+    assert.equal(await count(page, ".seg-today, .seg-fia, .seg-ghost, .dial-why, .dial-how, .gauge-ghost, .capbar-ghost"), 0, "no today marker, FIA tag or advice on a dial, and no mark of where the table starts")
     assert.equal(await count(page, "#tableBoard .scene-label"), 0, "the scene names no dial's setting before it is locked")
     assert.equal(await count(page, "#tableBoard .chip.fia"), 0)
     assert.ok(!/would (fix|bring)/.test(await text(page, "#tableBoard")), "no fix-it advice while choices are open")
-    assert.equal(await text(page, "#tableBoard .fit-hint"), "The board's own advice appears once all three are locked.")
+    assert.equal(await text(page, "#tableBoard .fit-hint"), "The bands show what is still possible. The result comes with the third lock.")
+    assert.equal(await count(page, "#tableBoard .gauge[data-state]"), 3, "three gauges, each a band of what is still possible")
 
-    /* Need a hint? opens the brief over the page and closes again: no navigation, no scrolling, no gate. */
+    /* Read the brief opens it over the page and closes again: no navigation, no scrolling. */
     await page.evaluate(`window.scrollTo(0, 420); true`)
     await sleep(300)
-    const beforeHint = await scrollY(page)
+    const beforeBrief = await scrollY(page)
     const address = await page.evaluate("location.href")
-    await page.click("#hintBtn")
-    await page.waitFor(`document.getElementById("hintDrawer")`, 5000, "the hint drawer")
-    assert.ok((await text(page, "#hintDrawer")).includes("Words to know"), "the brief is in the drawer")
-    assert.ok(!/a breach of FIA|banned|sized to the FIA|well past/.test(await text(page, "#hintDrawer")), "the hint gives no per-setting verdicts")
-    assert.equal(await scrollY(page), beforeHint, "opening the hint did not move the page")
-    await page.click("#hintClose")
-    await page.waitFor(`!document.getElementById("hintDrawer")`, 5000, "the hint to close")
-    assert.equal(await scrollY(page), beforeHint, "closing it did not either")
+    await page.click("#briefBtn")
+    await page.waitFor(`document.getElementById("briefDrawer")`, 5000, "the brief drawer")
+    assert.ok((await text(page, "#briefDrawer")).includes(BRIEFS.compute.situation[0]), "the brief is in the drawer")
+    assert.ok((await text(page, "#briefDrawer")).includes("Words to know"), "with its further reading")
+    assert.ok(!/a breach of FIA|banned|sized to the FIA|well past/.test(await text(page, "#briefDrawer")), "the brief gives no per-setting verdicts")
+    assert.equal(await scrollY(page), beforeBrief, "opening the brief did not move the page")
+    await page.click("#briefClose")
+    await page.waitFor(`!document.getElementById("briefDrawer")`, 5000, "the brief to close")
+    assert.equal(await scrollY(page), beforeBrief, "closing it did not either")
     assert.equal(await page.evaluate("location.href"), address, "and the address never changed")
 
     /* Scrolling: the page stays where the reader left it across several polls. */
@@ -166,37 +192,135 @@ test("the table, from an empty game: add your team → mission card → nothing 
     const afterPolls = await scrollY(page)
     assert.ok(Math.abs(afterPolls - before) <= 2, `the page stayed put while polling (${before} → ${afterPolls})`)
 
-    /* One tap locks the dial; a second tap on the same dial changes nothing; the layout does not shift. */
+    /* A tap opens "Are you sure?" and locks nothing. The page neither scrolls nor shifts under it. */
+    const medium = optionSelector("size", "medium")
+    const layout = () => page.evaluate(`JSON.stringify([...document.querySelectorAll("#tableBoard .dial, #tableBoard .seg-btn, #missionCard, #tableBoard .gauge")].map((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.left), Math.round(r.width), Math.round(r.height)] }))`)
+    const untouched = async (why) => {
+      assert.equal(await count(page, ".seg-btn.on, .seg-btn.muted, .dial.chosen"), 0, `${why}: nothing is marked`)
+      assert.equal(await text(page, ".lock-count"), "Locked 0 of 3", `${why}: nothing is locked`)
+      assert.deepEqual((await stateNow()).teams[0].choices, {}, `${why}: the server was not asked to lock anything`)
+      assert.ok(Math.abs((await scrollY(page)) - afterPolls) <= 1, `${why}: the page did not scroll`)
+      assert.equal(await layout(), still, `${why}: nothing on the page moved`)
+    }
+    const still = await layout()
+    await tapSetting(page, "size", "medium")
+    assert.equal(await text(page, "#sureTitle"), "Are you sure?")
+    assert.equal(await text(page, "#sureChoice"), "Cluster size: 16 nodes", "it names the decision and the setting that was tapped")
+    assert.equal(await text(page, "#sureText"), "This locks the choice for your team. It cannot be changed.Before you lock it: go back to the brief for CFD Supercomputer, and talk it through with your Solutions Architect.")
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#sureDialog .sure-actions button")].map((b) => b.textContent)`), ["Back to the brief", "Lock it in"], "two actions")
+    assert.equal(await page.evaluate("document.activeElement.id"), "sureBrief", "the safer action has the focus")
+    assert.equal(await page.evaluate(`document.querySelector("#sureDialog .sure").getAttribute("role")`), "alertdialog")
+    await untouched("with the confirmation open")
+    /* Focus is trapped: Tab goes round the sheet's three buttons and never to the page under it. */
+    const focusAfterTab = []
+    for (let i = 0; i < 4; i++) {
+      await page.keyDown("Tab")
+      await page.keyUp("Tab")
+      focusAfterTab.push(await page.evaluate("document.activeElement.id"))
+    }
+    assert.deepEqual(focusAfterTab, ["sureLock", "sureClose", "sureBrief", "sureLock"], "Tab stays inside the sheet")
+    /* Escape closes it, locks nothing, and gives the focus back to the setting that was tapped. */
+    await page.keyDown("Escape")
+    await page.keyUp("Escape")
+    await page.waitFor(`!document.getElementById("sureDialog")`, 5000, "Escape to close the confirmation")
+    assert.equal(await page.evaluate("document.activeElement.dataset.option"), "medium", "focus returns to the setting")
+    await untouched("after Escape")
+    /* The close button and a tap outside the sheet: the same. */
+    await tapSetting(page, "size", "medium")
+    await page.click("#sureClose")
+    await page.waitFor(`!document.getElementById("sureDialog")`, 5000, "the close button")
+    await untouched("after the close button")
+    await tapSetting(page, "size", "medium")
+    await page.press(6, 6)
+    await page.waitFor(`!document.getElementById("sureDialog")`, 5000, "a tap outside the sheet")
+    await untouched("after a tap outside the sheet")
+
+    /* A double tap cannot lock through it: the sheet takes no tap for its first moment, wherever the second tap lands. */
+    await page.evaluate(`(() => { document.querySelector(${JSON.stringify(medium)}).click(); document.getElementById("sureLock").click(); document.getElementById("sureLock").click(); return true })()`)
+    assert.equal(await count(page, "#sureDialog"), 1, "the confirmation is still open after a tap on Lock it in the instant it appeared")
+    await untouched("a double tap")
+    await page.keyDown("Escape")
+    await page.keyUp("Escape")
+    await page.waitFor(`!document.getElementById("sureDialog")`, 5000, "the confirmation to close")
+    for (const where of ["sureLock", "sureBrief"]) {
+      /* A real double tap at the point where the sheet will put a button: the second tap lands on that button. */
+      await tapSetting(page, "size", "medium")
+      const at = await page.evaluate(`(() => { const r = document.getElementById(${JSON.stringify(where)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })()`)
+      await page.keyDown("Escape")
+      await page.keyUp("Escape")
+      await page.waitFor(`!document.getElementById("sureDialog")`, 5000, "the confirmation to close")
+      const under = await page.evaluate(`(() => { const n = document.elementFromPoint(${at.x}, ${at.y})?.closest(".seg-btn"); return n ? [n.closest(".dial").dataset.dial, n.dataset.option] : null })()`)
+      if (!under) continue
+      await page.press(at.x, at.y, 2)
+      await page.waitFor(`document.getElementById("sureDialog")`, 5000, "the confirmation after a double tap")
+      assert.equal(await count(page, "#briefDrawer"), 0, "the second tap did not act on the sheet")
+      await untouched(`a double tap that lands on ${where}`)
+      await page.keyDown("Escape")
+      await page.keyUp("Escape")
+      await page.waitFor(`!document.getElementById("sureDialog")`, 5000, "the confirmation to close")
+    }
+
+    /* Back to the brief: the brief opens at the part about that decision, and nothing is locked. */
+    await tapSetting(page, "size", "medium")
+    await page.click("#sureBrief")
+    await page.waitFor(`document.getElementById("briefDrawer") && !document.getElementById("sureDialog")`, 5000, "the brief, from the confirmation")
+    assert.equal(await page.evaluate(`document.querySelector("#briefDrawer .brief-decision.here")?.dataset.decision`), "size", "at the part about the decision that was tapped")
+    assert.ok(await page.evaluate(`(() => { const d = document.querySelector("#briefDrawer .drawer"); const r = document.querySelector("#briefDrawer .brief-decision.here").getBoundingClientRect(); const box = d.getBoundingClientRect(); return r.top >= box.top && r.top < box.bottom })()`), "which is in view")
+    await untouched("with the brief open from the confirmation")
+    await page.click("#briefClose")
+    await page.waitFor(`!document.getElementById("briefDrawer")`, 5000, "the brief to close")
+    assert.equal(await page.evaluate("document.activeElement.dataset.option"), "medium", "focus returns to the setting")
+    await untouched("back from the brief")
+    /* The wording is the same whichever setting was tapped: the sheet is never a clue. */
+    const sheets = []
+    for (const o of C.decision("size").options) {
+      await tapSetting(page, "size", o.id)
+      sheets.push((await page.evaluate(`document.querySelector("#sureDialog .sure").innerHTML`)).replace(`<b>${o.name}</b>`, "<b>…</b>"))
+      await page.keyDown("Escape")
+      await page.keyUp("Escape")
+      await page.waitFor(`!document.getElementById("sureDialog")`, 5000, "the confirmation to close")
+    }
+    assert.equal(new Set(sheets).size, 1, "the confirmation differs only in the name of the setting")
+
+    /* Lock it in locks exactly that setting; a second choice on the dial changes nothing; the layout does not shift. */
     const top = () => page.evaluate(`document.querySelector('[data-dial="chips"]').getBoundingClientRect().top`)
     const chipsTop = await top()
-    await page.click('[data-dial="size"] .seg-btn[data-option="medium"]')
-    await page.waitFor(`document.querySelector('[data-dial="size"] .seg-btn[data-option="medium"].on') && document.querySelector(".lock-count").textContent === "Locked 1 of 3"`, 8000, "the lock to show")
+    await choose(page, "size", "medium")
+    await page.waitFor(`document.querySelector(".lock-count").textContent === "Locked 1 of 3"`, 8000, "the lock to show")
+    assert.deepEqual((await stateNow()).teams[0].choices, { size: "medium" }, "exactly the setting that was confirmed")
     assert.ok((await text(page, '[data-dial="size"] .dial-setting')).includes("16 nodes"), "the setting line shows the locked choice")
-    assert.equal(await disabled(page, '[data-dial="size"] .seg-btn[data-option="large"]'), true, "the other settings are disabled")
-    await page.evaluate(`document.querySelector('[data-dial="size"] .seg-btn[data-option="large"]').dispatchEvent(new MouseEvent("click", { bubbles: true })); true`)
+    assert.equal(await disabled(page, optionSelector("size", "large")), true, "the other settings are disabled")
+    await page.evaluate(`document.querySelector(${JSON.stringify(optionSelector("size", "large"))}).dispatchEvent(new MouseEvent("click", { bubbles: true })); true`)
     await sleep(1300)
+    assert.equal(await count(page, "#sureDialog"), 0, "a locked dial asks nothing")
     assert.equal(await count(page, '[data-dial="size"] .seg-btn.on'), 1)
-    assert.ok(await page.evaluate(`document.querySelector('[data-dial="size"] .seg-btn[data-option="medium"]').classList.contains("on")`), "the first tap stands")
+    assert.ok(await page.evaluate(`document.querySelector(${JSON.stringify(medium)}).classList.contains("on")`), "the confirmed choice stands")
     const refused = await post("/api/teams/t1/choices", { station: "compute", choices: { size: "large" } })
     assert.equal(refused.status, 409, "the server refuses a second choice on a locked dial")
     assert.match(refused.json.error, /That choice is locked/)
     assert.equal((await stateNow()).teams[0].choices.size, "medium")
     assert.ok(Math.abs((await scrollY(page)) - afterPolls) <= 2, "locking a dial did not move the page")
     assert.ok(Math.abs((await top()) - chipsTop) <= 1, "nor shift the next dial under the finger")
-    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#tableBoard .scene-label")].map((l) => l.dataset.dial)`), ["size"], "the scene now labels the locked dial, and only that one")
-    await page.click('[data-dial="chips"] .seg-btn[data-option="cpu"]')
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#tableBoard .scene-label")].map((l) => [l.dataset.dial, l.textContent])`), [["size", "Cluster size: 16 nodes"]], "the scene now labels the locked dial, and only that one, with the choice's name")
+    await choose(page, "chips", "cpu")
     await page.waitFor(`document.querySelector(".lock-count").textContent === "Locked 2 of 3"`, 8000, "the second lock")
     assert.ok(Math.abs((await scrollY(page)) - afterPolls) <= 2, "the second lock did not move the page")
     await page.waitFor(`document.querySelector('#teamStrip .strip-tile[data-station="compute"]').textContent.includes("2 of 3")`, 8000, "the strip to count the locks")
+    assert.equal(await count(page, "#verdict, #todayCard, #foundMore"), 0, "no verdict, and no comparison with today, before the third lock")
+    /* A table with a lock opens on the choices after a reload: the brief was read. */
+    await page.goto(`${base}/station.html?station=compute`)
+    await page.waitFor(`document.getElementById("tableBoard") && document.querySelector(".lock-count").textContent === "Locked 2 of 3"`, 8000, "the table again after a reload, on its choices")
+    assert.equal(await count(page, "#briefFirst"), 0)
 
-    /* The third lock is the verdict, at once and at the top of a new screen. */
-    await page.click('[data-dial="storage"] .seg-btn[data-option="parallel"]')
+    /* The third confirmation is the verdict, at once and at the top of a new screen. */
+    await choose(page, "storage", "parallel")
     await page.waitFor(`document.getElementById("verdict")`, 8000, "the verdict")
     assert.equal(await text(page, "#verdictSeconds"), "0.31 s")
     assert.equal(await text(page, "#verdictStatus"), "In the zone")
     assert.equal(await count(page, "#verdict .verdict-hero .fit-svg"), 1, "with the FIT ring")
     assert.equal(await count(page, "#verdictTargets li.ok"), 6, "three targets and three caps, each hit")
     assert.ok((await text(page, "#verdictTargets")).includes("Design cycles a week: 12"))
+    assert.ok((await text(page, "#todayCard")).includes("Compared with the customer's setup today") && (await text(page, "#todayCard")).includes(station.today), "the comparison with today arrives with the verdict")
     assert.ok((await text(page, "#foundMore")).includes("Nothing: that is a winning setup."), "the model's advice is revealed now")
     assert.ok((await text(page, "#principle")).includes(station.lesson.why) && (await text(page, "#principle")).includes(station.lesson.provider), "the principle")
     assert.ok((await text(page, "#saQuestion")).includes("Talk it through with your Solutions Architect") && (await text(page, "#saQuestion")).includes(station.question))
@@ -226,6 +350,7 @@ test("the table, from an empty game: add your team → mission card → nothing 
     assert.match(await text(page, "#hubNextBtn"), /^Next: /, "one obvious next action")
     assert.equal(await text(page, "#switchTeam"), "Switch team")
     await page.click('.hub-tile[data-station="oem"]')
+    assert.equal(await toChoices(page), true, "a table the team has not opened before starts with its brief")
     await page.waitFor(`document.getElementById("missionCard") && document.getElementById("stationName").textContent === "OEMs"`, 8000, "a hub tile to open its table")
     await page.click("#stripHub")
     await page.waitFor(`document.getElementById("hub")`, 8000, "the strip to lead back to the hub")
@@ -257,36 +382,81 @@ test("the table, from an empty game: add your team → mission card → nothing 
 })
 
 
-test("a lock that adds a line above the dials (a cap that is now over, an FIA rule that is now broken) leaves the tapped setting exactly under the finger", { skip, timeout: TIMEOUT }, async () => {
+test("no lock moves anything: on every table, at iPad and phone sizes, every combination of locked choices leaves every gauge, bar and dial exactly where it was, and a confirmed lock neither scrolls the page nor shifts the setting under the finger", { skip, timeout: TIMEOUT }, async () => {
   /* Its own game, so the tests around it keep theirs. */
   const own = await mkdtemp(join(tmpdir(), "podium-anchor-"))
   const game = createServer(createApp({ dataDir: own, env: {} }).handle)
   await new Promise((resolve) => game.listen(0, "127.0.0.1", resolve))
   const base = `http://127.0.0.1:${game.address().port}`
-  const page = await chrome.page()
+  const pages = []
   try {
     const team = (await (await fetch(`${base}/api/teams`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Anchor" }) })).json()).team
+    /* Every partial set of locks (none, one dial, two dials: 37 per table), drawn on the real table page by the real board. */
+    for (const size of [IPAD, { width: 1180, height: 820 }, PHONE]) {
+      for (const station of C.STATIONS) {
+        const page = await chrome.page(size)
+        pages.push(page)
+        await page.goto(`${base}/station.html?station=${station.id}`)
+        await page.waitFor(`document.querySelector('[data-team="${team.id}"]')`, 8000, "the team list")
+        await page.click(`[data-team="${team.id}"]`)
+        await toChoices(page)
+        const moved = await page.evaluate(`(async () => {
+          const { createBoard } = await import("/js/board.js")
+          const C = await import("/js/catalog.js")
+          const view = createBoard({ stationId: ${JSON.stringify(station.id)}, team: { name: "Anchor" }, id: "tableBoard", sticky: true })
+          document.getElementById("tableBoard").replaceWith(view.el)
+          let states = [{}]
+          for (const d of C.decisionsFor(${JSON.stringify(station.id)})) states = states.flatMap((s) => [s, ...d.options.map((o) => ({ ...s, [d.id]: o.id }))])
+          states = states.filter((s) => Object.keys(s).length < 3)
+          const measure = () => [...view.el.querySelectorAll(".progress-box, .gauge, .capbar, .chips, .legend, .lock-row, .dial, .seg-btn")].map((n) => { const r = n.getBoundingClientRect(); return [n.className.split(" ")[0], Math.round(r.top + scrollY), Math.round(r.left), Math.round(r.width), Math.round(r.height)] })
+          view.update({})
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+          const first = measure()
+          const height = document.documentElement.scrollHeight
+          const moved = []
+          for (const s of states) {
+            view.update(s)
+            const now = measure()
+            now.forEach((x, i) => { if (String(x) !== String(first[i])) moved.push(JSON.stringify(s) + ": " + first[i] + " → " + x) })
+            if (document.documentElement.scrollHeight !== height) moved.push(JSON.stringify(s) + ": the page is " + document.documentElement.scrollHeight + "px tall, was " + height)
+          }
+          return { states: states.length, parts: first.length, moved: moved.slice(0, 5) }
+        })()`)
+        assert.equal(moved.states, 37, "none locked, every one dial, every two dials")
+        assert.ok(moved.parts >= 18, "the gauges, the bars, the rules, the dials and their settings are all measured")
+        assert.deepEqual(moved.moved, [], `${station.name} at ${size.width}×${size.height}: a lock moved something`)
+        assert.deepEqual(page.errors, [])
+        await page.close()
+        pages.pop()
+      }
+    }
+
+    /* And for real: two confirmed locks that break an FIA rule each. The rule's chip turns red in its place; the page does not scroll and the setting stays under the finger. */
+    const page = await chrome.page()
+    pages.push(page)
     await page.goto(`${base}/station.html?station=network`)
     await page.waitFor(`document.querySelector('[data-team="${team.id}"]')`, 8000, "the team list")
     await page.click(`[data-team="${team.id}"]`)
-    await page.waitFor(`document.getElementById("tableBoard")`, 8000, "the table")
-    for (const [dial, option] of [["link", "single"], ["garage", "wifi"]]) {
-      const selector = `.dial[data-dial="${dial}"] .seg-btn[data-option="${option}"]`
+    await toChoices(page)
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#tableBoard .chip.rule")].map((c) => [c.dataset.rule, c.dataset.state])`), [["5.2", "open"], ["5.3", "open"]], "the table's FIA rules are on the board from the start, still open")
+    for (const [dial, option, rule] of [["link", "single", "5.3"], ["garage", "wifi", "5.2"]]) {
+      const selector = optionSelector(dial, option)
       await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" }); true`)
       await sleep(300)
-      const measure = () => page.evaluate(`({ top: Math.round(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top), above: Math.round(document.querySelector(".board-dials").getBoundingClientRect().top + window.scrollY) })`)
+      const measure = () => page.evaluate(`({ top: Math.round(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top), scroll: Math.round(window.scrollY), height: document.documentElement.scrollHeight })`)
       const before = await measure()
-      await page.click(selector)
+      await tapSetting(page, dial, option)
+      assert.deepEqual(await measure(), before, `"Are you sure?" for ${option} moved nothing`)
+      await page.click("#sureLock")
       await page.waitFor(`document.querySelector(${JSON.stringify(selector)}).classList.contains("on")`, 8000, `${dial} to lock`)
-      await page.waitFor(`document.querySelector(".board-dials").getBoundingClientRect().top + window.scrollY > ${before.above + 10}`, 8000, `the line that locking ${option} adds above the dials`)
+      await page.waitFor(`document.querySelector('#tableBoard .chip.rule[data-rule="${rule}"]').dataset.state === "broken"`, 8000, `FIA ${rule} to read Broken`)
       await sleep(1300)
-      const after = await measure()
-      assert.ok(after.above > before.above + 10, `locking ${option} added a line above the dials (${before.above} → ${after.above})`)
-      assert.ok(Math.abs(after.top - before.top) <= 1, `and the setting that was tapped is still under the finger (${before.top} → ${after.top})`)
+      assert.deepEqual(await measure(), before, `locking ${option} broke FIA ${rule}, and the setting that was tapped is still under the finger, the page where it was`)
     }
+    assert.equal(await text(page, "#tableBoard .sec-num"), "Not allowed", "the scene says where the table stands")
     assert.deepEqual(page.errors, [])
   } finally {
-    await page.close()
+    for (const page of pages) await page.close()
     game.closeAllConnections()
     await new Promise((resolve) => game.close(resolve))
     await rm(own, { recursive: true, force: true })
@@ -385,6 +555,7 @@ test("host controls: one masked PIN field → the progress grid → an upgrade �
     await table.goto(`${base}/station.html?station=oem`)
     await table.waitFor(`document.querySelector('[data-team="t1"]')`, 8000, "the team list")
     await table.click('[data-team="t1"]')
+    assert.equal(await toChoices(table), false, "this iPad has shown Red the OEMs brief already: it opens on the choices")
     await table.waitFor(`document.querySelectorAll("#tableBoard .dial").length === 3`, 8000, "three dials")
     await table.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight); true`)
     await sleep(300)

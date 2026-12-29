@@ -15,6 +15,7 @@ import { join } from "node:path"
 import { createApp, DEFAULT_PINS } from "../server.mjs"
 import { startLink } from "../link.mjs"
 import { findChrome, launchChrome, PATIENCE } from "./helpers/chrome.js"
+import { toChoices, tapSetting, choose } from "./helpers/table.js"
 
 const skip = findChrome() ? false : "Chrome is not installed (set PODIUM_CHROME)"
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -70,11 +71,8 @@ test("three servers: a table finished on one linked computer shows on the main h
     /* Add a team and finish a table, by hand, on local A. Each tap is answered by this computer. */
     await table.type("#teamName", "Ru-La-La")
     await table.click("#addTeam")
-    await table.waitFor(`document.getElementById("tableBoard")`, 8000, "the table")
-    for (const [dial, option] of [["size", "medium"], ["chips", "cpu"], ["storage", "parallel"]]) {
-      await table.click(`[data-dial="${dial}"] .seg-btn[data-option="${option}"]`)
-      await table.waitFor(`document.querySelector('[data-dial="${dial}"] .seg-btn[data-option="${option}"].on') || document.getElementById("verdict")`, 8000, `${dial} to lock`)
-    }
+    assert.equal(await toChoices(table), true, "the brief comes first on a linked computer too: the device keeps that, not the server")
+    for (const [dial, option] of [["size", "medium"], ["chips", "cpu"], ["storage", "parallel"]]) await choose(table, dial, option)
     await table.waitFor(`document.getElementById("verdict")`, 8000, "the verdict on the linked computer")
     assert.equal(await text(table, "#verdictSeconds"), "0.31 s")
     const team = a.app.getState().teams[0]
@@ -92,12 +90,13 @@ test("three servers: a table finished on one linked computer shows on the main h
     /* Local B: the team is in Choose your team, and its hub has the table done. */
     const hub = await open(chrome, `${b.base}/station.html`)
     await hub.waitFor(`document.querySelector('[data-team="${team.id}"]')`, 10_000, "the team in the other computer's list")
-    assert.ok((await text(hub, `[data-team="${team.id}"]`)).includes("1 of 4 tables done · 0.31 s"))
+    await hub.waitFor(`document.querySelector('[data-team="${team.id}"]').textContent.includes("1 of 4 tables done · 0.31 s")`, 10_000, "the finished table in the other computer's list")
     await hub.click(`[data-team="${team.id}"]`)
     await hub.waitFor(`document.getElementById("hubSeconds")?.textContent === "0.31 s"`, 8000, "the hub on the other computer")
     assert.equal(await text(hub, "#hubDone"), "1 of 4")
     assert.equal(await badge(hub), "Linked to the main host: up to date")
     await hub.click('.hub-tile[data-station="dc"]')
+    await toChoices(hub)
     await hub.waitFor(`document.getElementById("tableBoard")`, 8000, "the next table on the other computer")
 
     /* The main host stops. Both computers say so; nothing else on the page changes. */
@@ -112,7 +111,8 @@ test("three servers: a table finished on one linked computer shows on the main h
     assert.deepEqual(await hub.evaluate(`({ y: window.scrollY, top: Math.round(document.querySelector('.dial[data-dial="location"]').getBoundingClientRect().top), height: document.documentElement.scrollHeight })`), before, "the indicator changing did not move or resize the page")
 
     /* Lock a choice while it is down: answered at once by this computer, and the indicator says it is waiting. Still nothing moves. */
-    await hub.click('[data-dial="location"] .seg-btn[data-option="colo"]')
+    await tapSetting(hub, "location", "colo")
+    await hub.click("#sureLock")
     await hub.waitFor(`document.querySelector('[data-dial="location"] .seg-btn[data-option="colo"].on') && document.querySelector(".lock-count").textContent === "Locked 1 of 3"`, 8000, "the lock, with the main host down")
     await hub.waitFor(`document.querySelector("#linkBadge .link-text")?.textContent === "Main host not reachable: playing on this computer, 1 change will catch up"`, 8000, "the indicator to say one change is waiting")
     await sleep(1500)

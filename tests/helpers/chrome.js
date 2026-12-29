@@ -121,7 +121,7 @@ export async function launchChrome({ width = 1024, height = 768 } = {}) {
       await send("Emulation.setEmitTouchEventsForMouse", { enabled: false }, sessionId).catch(() => {})
     }
     /* The keys a test presses: real key events, as a keyboard sends them. */
-    const KEYS = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Space: 32, KeyW: 87, KeyA: 65, KeyS: 83, KeyD: 68 }
+    const KEYS = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Space: 32, KeyW: 87, KeyA: 65, KeyS: 83, KeyD: 68, Escape: 27, Tab: 9, Enter: 13 }
     const keyEvent = (type, code) => send("Input.dispatchKeyEvent", { type, code, key: code === "Space" ? " " : code.startsWith("Key") ? code.slice(3).toLowerCase() : code, windowsVirtualKeyCode: KEYS[code], nativeVirtualKeyCode: KEYS[code] }, sessionId)
     const evaluate = async (expression) => {
       const res = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId)
@@ -183,6 +183,13 @@ export async function launchChrome({ width = 1024, height = 768 } = {}) {
       /** Press and release a key, as a keyboard does (`code` as in KeyboardEvent.code: "ArrowUp", "Space", "KeyW"). */
       keyDown: (code) => keyEvent("rawKeyDown", code),
       keyUp: (code) => keyEvent("keyUp", code),
+      /** A real press and release at a point of the viewport, `times` in a row with nothing between them (a double tap): it lands on whatever is under that point at that moment. */
+      async press(x, y, times = 1) {
+        for (let i = 1; i <= times; i++) {
+          await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: i }, sessionId)
+          await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: i }, sessionId)
+        }
+      },
       /** Fingers on a touch screen: `type` is touchStart or touchMove with every finger now down in `points` ([{ x, y, id }]), or touchEnd with none, which lifts them all. */
       touch: (type, points = []) => send("Input.dispatchTouchEvent", { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id, radiusX: 12, radiusY: 12, force: 1 })) }, sessionId),
       /** Make this the visible tab: only a visible tab animates, so a page that draws every frame needs it. */

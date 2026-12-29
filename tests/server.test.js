@@ -376,7 +376,7 @@ test("one-shot choices: no brief step, the first tap locks a dial, the third loc
   assert.equal((await tap(a.id, "dc", { location: "colo" })).status, 200, "another table opens with its first tap")
 })
 
-test("scoring: seconds add up over finished tables, an unfinished table is the standard setup, and a breach finds nothing", async () => {
+test("scoring: seconds add up over finished tables, an unfinished table is the standard setup, and a blown budget costs time", async () => {
   const [zone, over, part] = await newGame("Zone", "Over", "Part")
   await lockAll(zone.id, "oem")
   await lockAll(zone.id, "dc")
@@ -395,14 +395,16 @@ test("scoring: seconds add up over finished tables, an unfinished table is the s
   assert.equal(overDone.status, "over")
   assert.equal(overDone.inZone, false)
   assert.ok(overDone.fit <= 40)
-  assert.equal(rows.Over.seconds, 0, "over a cap is not allowed: it finds nothing")
+  assert.deepEqual([overDone.seconds, overDone.penalty], [-0.35, 0.35], "over a money cap is a blown budget: a time penalty")
+  assert.equal(rows.Over.seconds, -0.35, "and the ladder shows it")
+  assert.equal(rows.Over.blown, 1)
   assert.equal(rows.Over.done, 1, "but the table is finished and cannot be played again")
   assert.ok(rows.Zone.tables.oem.points >= rows.Over.points * 2, `in zone ${rows.Zone.tables.oem.points} vs over the cap ${rows.Over.points}`)
   assert.deepEqual([rows.Part.seconds, rows.Part.done, rows.Part.points], [0, 0, 0], "two of three locks: still the standard setup")
   assert.deepEqual(teamOf(s, part.id).finished, {})
-  assert.ok(s.recent.some((e) => e.kind === "blocked" && e.text === "Over: not allowed at OEMs, over the CapEx cap"), JSON.stringify(s.recent.map((e) => e.text)))
+  assert.ok(s.recent.some((e) => e.kind === "budget" && e.text === "Over blew the budget at OEMs: 0.35 s time penalty, and less to spend at its other tables"), JSON.stringify(s.recent.map((e) => e.text)))
   assert.equal(tableStory(teamOf(s, zone.id), "oem").text, "Finished in the zone.")
-  assert.match(tableStory(teamOf(s, over.id), "oem").text, /^Finished, but not allowed: over the capex cap\.$/)
+  assert.equal(tableStory(teamOf(s, over.id), "oem", "standard", s.settings.stations).text, "Budget blown by $3.1M of CapEx: a 0.35 s time penalty, and less to spend at the other tables.")
   assert.match(tableStory(teamOf(s, part.id), "oem").text, /^Only 2 of 3 choices were locked, so this table stayed on the standard setup\.$/)
   assert.match(tableStory(teamOf(s, part.id), "dc").text, /^Not played/)
 })
@@ -982,6 +984,7 @@ test("a save written before the simplification loads cleanly: teams and choices 
     const [one, two] = s.teams
     assert.deepEqual(one.choices, saved.teams[0].choices, "every choice is kept")
     assert.deepEqual(one.finished.network, { at: saved.teams[0].submitted.network, fit: 95, seconds: 0.32, status: "zone", inZone: true }, "the approved table is finished")
+    assert.deepEqual([one.finished.oem.seconds, one.finished.oem.penalty], [-0.36, 0.36], "the budget rule applies to an old game too: OEMs was over its CapEx cap")
     assert.equal(one.finished.oem.status, "over", "a table with three locks is finished whatever its old review status: this one was locked and queued, never approved")
     assert.equal(one.finished.oem.at, saved.teams[0].submitted.oem)
     assert.deepEqual(one.touched, saved.teams[0].touched)
@@ -992,7 +995,7 @@ test("a save written before the simplification loads cleanly: teams and choices 
     assert.equal(s.readout, null)
     assert.deepEqual(s.clock, { status: "open", totalMs: 0, endsAt: null, remainingMs: null, endedAt: null, endedBy: null, pausedAt: null }, "and play reopens untimed, as Clear the race would")
     assert.deepEqual(s.recent, [])
-    assert.equal(teamSeconds(one), 0.32)
+    assert.equal(teamSeconds(one), -0.04, "0.32 found at Connectivity, 0.36 lost at OEMs")
     assert.equal(teamSeconds(two), 0)
 
     /* The migrated game plays on: a team carries on where it left off, the SA upgrades a finished table, a new team joins, the race runs. */
@@ -1008,7 +1011,7 @@ test("a save written before the simplification loads cleanly: teams and choices 
     const again = createApp({ dataDir: other, env: ENV })
     assert.deepEqual(again.getState(), JSON.parse(JSON.stringify(loaded.getState())))
     assert.equal(again.getState().race.format, RACE_FORMAT)
-    assert.deepEqual(teamsOnly(again.getState().race.grid).map((g) => g.id), ["t1", "t2", "t3"], "the grid and the start are saved, so a race in progress survives a restart")
+    assert.deepEqual(teamsOnly(again.getState().race.grid).map((g) => g.id), ["t2", "t3", "t1"], "the grid and the start are saved, so a race in progress survives a restart (the team that blew a budget starts last)")
     assert.equal(again.getState().race.grid.filter((g) => g.npc).length, 9, "with its computer cars")
     assert.ok(again.getState().seats.t1.hash, "and so is who holds each seat")
   } finally {

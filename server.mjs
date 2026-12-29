@@ -484,10 +484,15 @@ export function createApp({ dataDir = join(ROOT, "data"), env = process.env, sto
     send(res, 503, { error: "Too many changes on this computer are waiting for the main host. Wait for the link to come back, then try again." })
     return true
   }
+  /** A team's tables in the order it played them (finished ones first, as they finished): the order the main host must hear them in, since it decides whose caps an overspend comes out of. */
+  const playedOrder = (t) => {
+    const when = (station) => t.finished[station]?.at ?? Number.MAX_SAFE_INTEGER
+    return [...STATION_IDS].sort((a, b) => when(a) - when(b) || (t.touched[a] || 0) - (t.touched[b] || 0) || STATION_IDS.indexOf(a) - STATION_IDS.indexOf(b))
+  }
   /** Everything this computer holds, as the changes that would make it: sent at the first answer of a link. */
   const opsFromState = () => state.teams.flatMap((t) => [
     { op: "team", ref: t.id, name: t.name },
-    ...STATION_IDS.flatMap((station) => lockedDials(t, station).map((key) => ({ op: "lock", team: t.id, station, key, value: t.choices[key], at: t.touched[station] || 0 }))),
+    ...playedOrder(t).flatMap((station) => lockedDials(t, station).map((key) => ({ op: "lock", team: t.id, station, key, value: t.choices[key], at: t.touched[station] || 0 }))),
     ...STATION_IDS.filter((station) => t.upgrades[station]).map((station) => ({ op: "upgrade", team: t.id, station, upgrade: t.upgrades[station].id, by: t.upgrades[station].by, at: t.upgrades[station].at })),
     ...(t.entered?.by === "team" ? [{ op: "enter", team: t.id, at: t.entered.at }] : []),
   ])
