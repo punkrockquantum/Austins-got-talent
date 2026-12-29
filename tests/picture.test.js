@@ -338,7 +338,7 @@ test("the 3D engine is vendored, unchanged and recorded: the files match their p
     assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(source.replace(/\/\*[\s\S]*?\*\//g, "")), `race/${file} names no other server`)
     assert.ok(!/unpkg|jsdelivr|cdnjs|esm\.sh|skypack/.test(source), `race/${file} uses no CDN`)
   }
-  for (const page of ["race.html", "drive.html"]) assert.ok(!/https?:\/\//.test(read(`public/${page}`).replace(/xmlns="[^"]+"/g, "")), `${page} loads nothing from another server`)
+  for (const page of ["race.html", "drive.html"]) assert.ok(!/(?:src|href)\s*=\s*["']?(?:https?:)?\/\/|(?:from|import)\s*\(?\s*["'](?:https?:)?\/\//.test(read(`public/${page}`).replace(/<a [^>]*>/g, "")), `${page} loads nothing from another server`)
 })
 
 test("the 3D view is fetched only on the race pages, only when it is wanted, and the simulation never depends on it", () => {

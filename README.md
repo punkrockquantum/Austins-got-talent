@@ -2,10 +2,6 @@
 
 ![The race on the projector: the grid walk in 3D, with the timing tower and the map of the circuit](docs/race-projector.jpg)
 
-*The race on the room's projector. More pictures: [the driver's iPad](docs/race-ipad.jpg),
-[the first corner](docs/race-turn1.jpg), [the start](docs/race-start.jpg). How it is drawn:
-[The 3D view](#the-3d-view).*
-
 ## Run it on the day
 
 Three steps, about five minutes, on a Mac or a Windows laptop. No account is needed.
@@ -796,6 +792,10 @@ car: position, name, driver, autopilot or computer car, the car's four bars, lap
 in the tower says **CRASH** until it is back on the track.
 
 ### The 3D view
+
+*The picture at the top of this page is the room's projector during the grid walk. More pictures:
+[the driver's iPad](docs/race-ipad.jpg), [the first corner](docs/race-turn1.jpg),
+[the start](docs/race-start.jpg). All four were drawn here in software, without a graphics card.*
 
 On a device that can draw it, the race is shown in three dimensions: on the projector as a
 broadcast would show it, and on each driver's iPad from behind the team's own car, **in practice

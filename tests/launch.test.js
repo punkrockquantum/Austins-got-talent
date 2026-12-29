@@ -55,8 +55,9 @@ const opened = (log) => (existsSync(log) ? readFileSync(log, "utf8").trim().spli
 
 test("the README opens with Run it on the day: download, install, run, in three steps a colleague can follow", () => {
   const readme = read("README.md")
-  assert.match(readme, /^# Podium 2027\n\n## Run it on the day\n/, "the quick start is the first thing on the page")
-  const quick = readme.slice(0, readme.indexOf("\n## ", readme.indexOf("## Run it on the day") + 5))
+  /* One picture of the race may sit under the title; the quick start is still the first thing to read. */
+  assert.match(readme, /^# Podium 2027\n\n(?:!\[[^\]\n]+\]\(docs\/[\w-]+\.jpg\)\n\n)?## Run it on the day\n/, "the quick start is the first thing on the page")
+  const quick = readme.slice(readme.indexOf("## Run it on the day"), readme.indexOf("\n## ", readme.indexOf("## Run it on the day") + 5))
   assert.ok(quick.split("\n").length <= 50, `the quick start fits on one screen (${quick.split("\n").length} lines)`)
   assert.ok(quick.includes("https://github.com/punkrockquantum/Podium/archive/refs/heads/main.zip"), "the direct ZIP link")
   assert.ok(quick.includes("https://nodejs.org"), "where Node.js comes from")
