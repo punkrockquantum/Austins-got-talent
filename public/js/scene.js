@@ -254,7 +254,7 @@ function networkScene(root, still) {
   root.append(s("rect", { x: 6, y: 6, width: 788, height: 228, rx: 16, class: "sky" }))
   root.append(s("g", { class: "cota", transform: "translate(34 96)" },
     s("path", { d: "M10 50 C 0 20, 30 0, 50 14 C 66 24, 80 4, 100 10 C 118 16, 112 46, 92 50 C 70 54, 60 70, 40 66 C 24 62, 18 58, 10 50 Z", class: "cota-track" }),
-    text(56, 92, "Austin · COTA", { class: "place-text", "text-anchor": "middle" })))
+    text(56, 92, "Austin · the circuit", { class: "place-text", "text-anchor": "middle" })))
   root.append(s("g", { transform: "translate(660 92)" },
     s("path", { d: "M0 60 L0 20 L30 4 L60 20 L60 0 L74 0 L74 60 Z", class: "factory" }),
     text(37, 82, "Factory strategists", { class: "place-text", "text-anchor": "middle" })))

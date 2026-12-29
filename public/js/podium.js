@@ -15,5 +15,5 @@ export function podiumGraphic(race) {
       el("span", {}, `Started P${s.grid} · ${s.driver ? "driven" : "autopilot"}`),
       s.beat ? el("span", { class: "podium-beat" }, s.beat) : null)))
   return el("div", { class: "panel wide podium-panel", id: "podium" }, el("h2", {}, "Austin 2027: the podium"), el("div", { class: "podium" }, steps),
-    el("p", { class: "small muted", style: "text-align:center" }, "Three laps of the Circuit of the Americas, in the cars the teams built. The podium is the teams': the first three of them home."))
+    el("p", { class: "small muted", style: "text-align:center" }, "Three laps of the Austin circuit, in the cars the teams built. The podium is the teams': the first three of them home."))
 }

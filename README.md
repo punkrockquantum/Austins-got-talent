@@ -524,7 +524,7 @@ tab is hidden or the device asks for reduced motion. Thumbnails (the verdict, th
 | --- | --- | --- |
 | CFD Supercomputer | An F1 car in a **wind tunnel**, a tunnel display and an "Aero efficiencies found this week" counter | Streamline count follows design cycles; the flow turns smooth once nodes are fed (≥ 90%) and cycles reach 10; downforce arrows grow; the display shows "Lap time −0.xx s"; over the FIA cap a red FIA 2.4 flag flashes and cycles read "not allowed". |
 | Datacenter & Power | A hall cross-section with six racks, a PUE meter and a power meter against the kW available | Rack glow follows GPU speed; throttled racks dim and read "GPUs running at 70%"; heat shimmer with air cooling (throttled or boosted); air flow, rear-door strips or liquid loops by cooling; N+1 generators appear at the colo. |
-| Connectivity | COTA on the left, the factory on the right, packets travelling between them | Packet speed follows latency ("Strategy call lands in 110 ms"); a second path appears with two paths, a satellite and a third path with satellite backup; packets drop on the public internet or a single tunnel; garage Wi-Fi flashes an FIA 5.2 flag; an edge cache appears in the garage. |
+| Connectivity | The circuit on the left, the factory on the right, packets travelling between them | Packet speed follows latency ("Strategy call lands in 110 ms"); a second path appears with two paths, a satellite and a third path with satellite backup; packets drop on the public internet or a single tunnel; garage Wi-Fi flashes an FIA 5.2 flag; an edge cache appears in the garage. |
 | OEMs | A rack row, a performance bar against 2× the old servers, CapEx and OpEx jars, a support clock and a lead-time calendar | Old servers slide out for current-generation or DGX ones; the bar fills; the jars fill by payment model (buy, lease, as-a-service); the clock reads 72 h, next day or 4 h; the delivery marker moves against the first race. |
 
 **While a team is choosing, the table shows what is still possible, not where it started.** Before
@@ -611,7 +611,7 @@ nothing but the place on the road.
 
 ## 7. The race and the readouts
 
-The race is the Austin 2027 Grand Prix at the Circuit of the Americas: **three laps, about two
+The race is the Austin 2027 Grand Prix, on the circuit in the hills outside Austin: **three laps, about two
 minutes**, driven live. The circuit is `cota.js`'s centreline, shortened to a 1,600 m game lap of
 about 36 seconds for the standard car, as a road with a width: 11 m of tarmac, a kerb either side,
 a run-off strip, then the barrier.

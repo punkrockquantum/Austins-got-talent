@@ -58,6 +58,8 @@ const picture = (page, view) => page.evaluate(`(() => { const p = ${PICTURE[view
 /** Draw the frame again and read it back: how much of it is lit, its average colour, and how far apart its brightest and darkest parts are. */
 const probe = (page, view) => page.evaluate(`(() => { const g = ${PICTURE[view]}.renderer.probe(16, 9); return { lit: g.lit, mean: g.mean, spread: Math.max(...g.grid) - Math.min(...g.grid), width: g.width, height: g.height } })()`)
 const ready = (page, view, label) => page.waitFor(`${PICTURE[view]}?.state === "ready" && ${PICTURE[view]}.renderer.stats.frames > 0`, LONG, label)
+/** The caption that names the car in shot: nothing while it is hidden. */
+const CAPTION = `(document.getElementById("shotCaption")?.classList.contains("hidden") === false ? document.getElementById("shotCaption").textContent : "")`
 const choose = (page, choice) => page.evaluate(`(() => { const menu = document.getElementById("pictureChoice"); menu.value = ${JSON.stringify(choice)}; menu.dispatchEvent(new Event("change")); return true })()`)
 
 function assertPicture(seen, label) {
@@ -120,13 +122,13 @@ const DIFF = `const diff = (a, b) => { let sum = 0, max = 0; for (let i = 0; i <
 
 test("the 3D renderer draws a lit picture; each of the six techniques, switched off, changes it and, switched on again, restores it; every level stays inside its budget", { skip }, async (t) => {
   if (!webgl) return t.skip(NO_WEBGL)
-  const page = await chrome.page({ width: 480, height: 270 })
+  const page = await chrome.page({ width: 400, height: 225 })
   try {
     await page.goto(`${base}/instructions.html`)
     const made = await page.evaluate(BENCH)
     assert.equal(made.kind, "world3d")
     assert.deepEqual(made.techniques, TECHNIQUES)
-    assert.deepEqual([made.stats.width, made.stats.height], [480, 270], "the canvas fills its place")
+    assert.deepEqual([made.stats.width, made.stats.height], [400, 225], "the canvas fills its place")
 
     const seen = await page.evaluate(`(() => { const g = bench.renderer.probe(16, 9); return { lit: g.lit, mean: g.mean, spread: Math.max(...g.grid) - Math.min(...g.grid), again: bench.renderer.probe(16, 9).grid.every((v, i) => Math.abs(v - g.grid[i]) < 0.5) } })()`)
     assertPicture(seen, "high")
@@ -165,7 +167,6 @@ test("the 3D renderer draws a lit picture; each of the six techniques, switched 
       const out = {}
       for (const [level, scale] of [["high", 1], ["medium", 1], ["low", 0.85]]) {
         r.apply(level, scale)
-        r.draw(bench.scene)
         const g = r.probe(16, 9)
         out[level] = { stats: { ...r.stats }, lit: g.lit, mean: g.mean, spread: Math.max(...g.grid) - Math.min(...g.grid) }
       }
@@ -179,7 +180,7 @@ test("the 3D renderer draws a lit picture; each of the six techniques, switched 
     assert.ok(levels.high.stats.instances > 8000 && levels.high.stats.calls < 200, `thousands of things in ${levels.high.stats.calls} draw calls: that is the instancing`)
     assert.ok(levels.medium.stats.triangles < levels.high.stats.triangles && levels.low.stats.triangles < levels.medium.stats.triangles, "each level draws less than the one above")
     assert.equal(levels.low.stats.passes, 1, "low is one pass: no mirror, no shadow map, no post-processing")
-    assert.ok(levels.low.stats.width < 480 && levels.medium.stats.width === 480, "and a lower resolution")
+    assert.ok(levels.low.stats.width < 400 && levels.medium.stats.width === 400, "and a lower resolution")
     assert.equal(QUALITY.low.scales[0], 0.85)
 
     /* The graphics context goes and comes back: nothing is drawn while it is gone (the page shows the flat view), and the picture is whole again after. */
@@ -296,7 +297,7 @@ test("the projector in 3D: the flyover, the cars from the broadcast's cameras wi
   if (!webgl) return t.skip(NO_WEBGL)
   const teams = await newGame(["Apex", "Comet", "Cactus"])
   const page = await chrome.page({ width: 800, height: 450, window: true, device: true })
-  const shown = () => page.evaluate(`(() => { const panel = document.getElementById("trackPanel"); const map = panel?.querySelector("svg.cota")?.getBoundingClientRect(); const canvas = panel?.querySelector("canvas.world3d")?.getBoundingClientRect(); return { three: Boolean(panel?.classList.contains("three")), map: map ? [Math.round(map.width), Math.round(map.height)] : null, canvas: canvas ? [Math.round(canvas.width), Math.round(canvas.height)] : null, panel: panel ? Math.round(panel.getBoundingClientRect().width) : 0, rows: document.querySelectorAll("#timingTower [data-team]").length, caption: document.getElementById("shotCaption")?.textContent || "", lap: document.getElementById("raceLap")?.textContent || "" } })()`)
+  const shown = () => page.evaluate(`(() => { const panel = document.getElementById("trackPanel"); const map = panel?.querySelector("svg.cota")?.getBoundingClientRect(); const canvas = panel?.querySelector("canvas.world3d")?.getBoundingClientRect(); return { three: Boolean(panel?.classList.contains("three")), map: map ? [Math.round(map.width), Math.round(map.height)] : null, canvas: canvas ? [Math.round(canvas.width), Math.round(canvas.height)] : null, panel: panel ? Math.round(panel.getBoundingClientRect().width) : 0, rows: document.querySelectorAll("#timingTower [data-team]").length, caption: ${CAPTION}, lap: document.getElementById("raceLap")?.textContent || "" } })()`)
   try {
     await page.goto(`${base}/instructions.html`)
     await page.evaluate(`localStorage.setItem("podium-picture", "low")`)
@@ -317,8 +318,8 @@ test("the projector in 3D: the flyover, the cars from the broadcast's cameras wi
 
     /* The lights, and the race: a car in shot, named. */
     clock({ lightsIn: 1.5 })
-    await page.waitFor(`["trackside", "chase", "overview"].includes(${PICTURE.projector}.renderer?.stats.shot) && document.getElementById("shotCaption").textContent !== ""`, LONG, "a car in shot, with a caption")
-    const live = await page.evaluate(`(() => { const s = ${PICTURE.projector}.renderer.stats; return { shot: s.shot, subject: s.subject, caption: document.getElementById("shotCaption").textContent, name: document.querySelector('#timingTower [data-team="' + s.subject + '"]')?.textContent || "" } })()`)
+    await page.waitFor(`["trackside", "chase", "overview"].includes(${PICTURE.projector}.renderer?.stats.shot) && ${CAPTION} !== ""`, LONG, "a car in shot, with a caption")
+    const live = await page.evaluate(`(() => { const s = ${PICTURE.projector}.renderer.stats; return { shot: s.shot, subject: s.subject, caption: ${CAPTION}, name: document.querySelector('#timingTower [data-team="' + s.subject + '"]')?.textContent || "" } })()`)
     assert.ok([...teams, ...Array.from({ length: 9 }, (_, i) => `n${i + 1}`)].includes(live.subject), `the shot is of a car in the race (${live.subject})`)
     assert.ok(live.caption.length > 2 && live.name.includes(live.caption.replace(/\s*P\d+$/, "")), `the caption names it ("${live.caption}" for "${live.name}")`)
     assertPicture(await probe(page, "projector"), "the race")
@@ -327,7 +328,7 @@ test("the projector in 3D: the flyover, the cars from the broadcast's cameras wi
 
     /* The context is lost: the full-size map at once; back: 3D; the flat view chosen by hand, and 3D again. */
     await page.evaluate(`${PICTURE.projector}.renderer.lose()`)
-    await page.waitFor(`${PICTURE.projector}.state === "lost" && !document.getElementById("trackPanel").classList.contains("three") && document.getElementById("shotCaption").textContent === ""`, 8000, "the flat map while the context is gone")
+    await page.waitFor(`${PICTURE.projector}.state === "lost" && !document.getElementById("trackPanel").classList.contains("three") && ${CAPTION} === ""`, 8000, "the flat map while the context is gone")
     const lost = await shown()
     assert.ok(lost.map[0] > lost.panel / 2, `the map is the view again (${lost.map} in a panel ${lost.panel} wide)`)
     assert.equal(lost.caption, "")

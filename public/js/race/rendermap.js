@@ -27,7 +27,7 @@ const shortLabel = (name) => (name.length > 12 ? `${name.slice(0, 11)}…` : nam
 
 /** The circuit from above: the COTA centreline as a road, the turn numbers and the start and finish line. */
 function trackSvg() {
-  const svg = svgNode("svg", { viewBox: COTA_VIEWBOX, class: "cota", role: "img", "aria-label": "Circuit of the Americas track map" })
+  const svg = svgNode("svg", { viewBox: COTA_VIEWBOX, class: "cota", role: "img", "aria-label": "Map of the Austin circuit" })
   svg.append(svgNode("path", { d: COTA_PATH_D, fill: "none", stroke: "#3a404b", "stroke-width": 26, "stroke-linejoin": "round" }))
   svg.append(svgNode("path", { d: COTA_PATH_D, fill: "none", stroke: "#e6e9ef", "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": "2 10" }))
   for (const turn of COTA_TURNS) {

@@ -73,7 +73,7 @@ function bodyGeometry() {
   return merged([
     [spine], [pod(1)], [pod(-1)], box(0.9, 0.34, 0.03, -1.3, 0.86, 0),
     /* The rear wing's endplates and its upper flap carry the livery: from behind, which is how its own driver sees it, a car is its team's colour. */
-    box(0.62, 0.62, 0.035, -2.45, 0.78, 0.51), box(0.62, 0.62, 0.035, -2.45, 0.78, -0.51), box(0.3, 0.035, 1.0, -2.58, 1.02, 0, 0, 0, 0.42),
+    box(0.56, 0.5, 0.03, -2.45, 0.84, 0.5), box(0.56, 0.5, 0.03, -2.45, 0.84, -0.5), box(0.26, 0.03, 0.98, -2.6, 1.03, 0, 0, 0, 0.45),
   ])
 }
 

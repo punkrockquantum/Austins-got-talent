@@ -369,4 +369,4 @@ export const SESSION = {
 /** The ticker on the projector keeps this many latest results. */
 export const RECENT_MAX = 12
 
-export const FINALE = { race: "Austin, Texas 2027 Grand Prix", circuit: "Circuit of the Americas" }
+export const FINALE = { race: "Austin, Texas 2027 Grand Prix", circuit: "the Austin circuit" }
