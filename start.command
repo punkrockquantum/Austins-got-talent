@@ -74,23 +74,28 @@ fi
 
 echo "Starting Podium with $("$NODE" -v) ($NODE)"
 echo "Leave this window open while you play. Close it (or press Ctrl+C) to stop."
+# The browser opens once the game answers, which is after the question below has been answered.
 (
-  for _ in $(seq 1 50); do
+  for _ in $(seq 1 900); do
     if curl -fsS "${URL}api/health" >/dev/null 2>&1; then "$OPEN" "$URL"; exit 0; fi
     sleep 0.2
   done
 ) &
+OPENER=$!
 
 # An office network that inspects HTTPS re-signs certificates: let Node trust the ones this
 # computer trusts (it matters when this game is linked to a main host).
 export NODE_USE_SYSTEM_CA=1
 # Ctrl+C stops the game, which saves and exits cleanly; this script then ends without an error.
 trap : INT
-PORT="$PORT" "$NODE" server.mjs
+# PODIUM_ASK: the game asks one question before it starts, this computer only or the room
+# (iPads and other laptops on the same Wi-Fi), and remembers the answer for next time.
+PORT="$PORT" PODIUM_ASK=1 "$NODE" server.mjs
 status=$?
 if [ "$status" -ne 0 ]; then
   echo
   echo "Podium stopped, or could not start. The lines above say why."
   pause
 fi
+kill "$OPENER" >/dev/null 2>&1
 exit "$status"

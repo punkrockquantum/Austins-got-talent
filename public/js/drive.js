@@ -17,7 +17,8 @@
  * and which the car never waits for.
  */
 import { LAP_M } from "/js/race/track.js"
-import { carSetup, createCar, step, contactWith, closingOn, autopilot, keepUp, brakeCue, ASLEEP_S } from "/js/race/physics.js"
+import { carSetup, createCar, step, contactWith, closingOn, autopilot, keepUp, brakeCue, ASLEEP_S, RACE_M } from "/js/race/physics.js"
+import { LIGHTS } from "/js/race/raceday.js"
 import { carFor } from "/js/car.js"
 import { carBars } from "/js/carview.js"
 import { teamsOnly } from "/js/results.js"
@@ -36,13 +37,15 @@ installErrorLogging("driver")
 const params = new URLSearchParams(location.search)
 const app = document.getElementById("app")
 const view = document.getElementById("driveView")
-const nodes = Object.fromEntries(["hudPos", "hudOf", "hudLap", "hudGap", "hudSpeed", "lights", "cue", "cueWord", "cueSub", "cueBar", "driveNote", "driveExit", "padSteer", "padKnob", "padPedals", "padGo", "padBrake"].map((id) => [id, document.getElementById(id)]))
+const nodes = Object.fromEntries(["hudPos", "hudOf", "hudLap", "hudGap", "hudSpeed", "lights", "cue", "cueWord", "cueSub", "cueBar", "driveNote", "driveExit", "takeWheel", "padSteer", "padKnob", "padPedals", "padGo", "padBrake"].map((id) => [id, document.getElementById(id)]))
 document.getElementById("tools").replaceChildren(instructionsButton("driver"))
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
 
 let state = null
 let teamId = params.get("team") || ""
+/** Arriving from the hub's Drive button: take the seat on arrival if it is free, once. */
+let takeOnArrival = params.get("take") === "1"
 /** This browser's seat token for this game and team, if it holds the seat. */
 let token = ""
 let shape = ""
@@ -82,6 +85,11 @@ const watcher = watchState((next, off) => {
   if (token && !state.seats?.[teamId]) {
     localStorage.removeItem(seatKey())
     token = ""
+  }
+  if (takeOnArrival && team()) {
+    takeOnArrival = false
+    history.replaceState(null, "", `${location.pathname}?team=${encodeURIComponent(teamId)}`)
+    if (!token && !state.seats?.[teamId] && !state.race?.result && !mainHostOf(state)) seat("claim")
   }
   render()
 })
@@ -128,20 +136,22 @@ function renderChooser() {
   if (shape !== "choose") {
     shape = "choose"
     app.replaceChildren(el("div", { class: "workspace-single" }, el("div", { class: "panel step-zero" },
-      el("h2", {}, "Who are you driving for?"), el("p", { class: "muted" }, "One member of each team drives the car the team built. Tap your team."),
+      el("h2", {}, "Who are you driving for?"), el("p", { class: "muted" }, "One iPad per team drives the car the team built. Tap your team: this device then has its car."),
       el("div", { id: "driveTeams" }))))
   }
   patchSlot(document.getElementById("driveTeams"), JSON.stringify(state.teams.map((t) => [t.id, t.name, t.color, Boolean(state.seats?.[t.id])])), () => (state.teams.length
-    ? el("div", { class: "team-grid" }, state.teams.map((t) => el("button", { class: "team-button", "data-team": t.id, onclick: () => chooseTeam(t.id) }, el("i", { style: `background:${t.color}` }), el("b", {}, t.name), el("span", {}, state.seats?.[t.id] ? "Has a driver: you can watch" : "Needs a driver"))))
+    ? el("div", { class: "team-grid" }, state.teams.map((t) => el("button", { class: "team-button", "data-team": t.id, "data-seat": state.seats?.[t.id] ? "taken" : "free", onclick: () => chooseTeam(t.id) }, el("i", { style: `background:${t.color}` }), el("b", {}, t.name), el("span", {}, state.seats?.[t.id] ? "Taken: another device has this car. Tap to watch" : "Free: tap to take the wheel"))))
     : el("p", { class: "muted", id: "noTeams" }, "No teams yet. Teams add themselves on the table iPads.")))
 }
 
+/** One tap: the team is chosen and, when its seat is free, this device is in it. A team that is taken is watched. */
 function chooseTeam(id) {
   teamId = id
   history.replaceState(null, "", `${location.pathname}?team=${encodeURIComponent(id)}`)
   token = localStorage.getItem(seatKey()) || ""
   shape = ""
   render()
+  if (!token && !state.seats?.[id] && !state.race?.result) seat("claim")
 }
 
 async function seat(action) {
@@ -156,6 +166,41 @@ async function seat(action) {
     toast(err.message)
     watcher.refresh()
   }
+}
+
+/** Tell the lobby on the projector that this car's driver is practising (or has stopped). Nothing depends on it arriving. */
+const sayPractice = (on) => token && post(`/api/teams/${teamId}/seat`, { action: "practice", token, on }, false).catch(() => {})
+
+/**
+ * Keep the screen awake while the driving view is open, where the browser can (a secure address:
+ * https, or this computer itself). A lock is dropped when the page is hidden, so it is asked for
+ * again when the page comes back.
+ */
+let wake = null
+async function keepAwake(on) {
+  try {
+    if (on && !wake && navigator.wakeLock && document.visibilityState === "visible") {
+      const lock = await navigator.wakeLock.request("screen")
+      wake = lock
+      lock.addEventListener("release", () => { if (wake === lock) wake = null })
+    } else if (!on && wake) {
+      const lock = wake
+      wake = null
+      await lock.release()
+    }
+  } catch {
+    wake = null
+  }
+}
+document.addEventListener("visibilitychange", () => keepAwake(viewOpen()))
+
+/** What this device could do better for its driver, in plain words: shown in the lobby, before the race. */
+function driveHints() {
+  const hints = []
+  if (!navigator.wakeLock) hints.push(["wake", "This page cannot keep the screen awake at this address. Before the race, set Auto-Lock to Never (Settings, Display & Brightness), or the screen may dim while you wait for the lights."])
+  if (input.touch && matchMedia("(orientation: portrait)").matches) hints.push(["turn", "Turn this device to landscape for a longer view of the road ahead."])
+  if (input.touch && navigator.standalone === false) hints.push(["home", "For a full screen with no address bar: before you take the wheel, tap Share, then Add to Home Screen, and open Podium from there."])
+  return hints
 }
 
 const keycap = (label, cls = "") => el("kbd", { class: `keycap ${cls}`.trim() }, label)
@@ -188,6 +233,7 @@ function renderLobby(t) {
         el("div", { class: "hub-team" }, carIcon({ color: t.color, mark: carMark(t), width: 92 }), el("h2", { id: "driveTeam" }, t.name),
           el("a", { class: "btn small-btn quiet link-btn", href: "/station.html", id: "backToHub" }, WORDS.teamHub)),
         el("div", { id: "seatSlot" }),
+        el("div", { id: "hintSlot" }),
         el("h3", {}, "How to drive"),
         controlsCard(),
         el("ol", { class: "drive-how", id: "driveHow" },
@@ -206,11 +252,13 @@ function renderLobby(t) {
       el("div", { class: "actions" },
         el("button", { class: "btn primary big-btn", id: "practise", onclick: startPractice }, "Practise while you wait"),
         el("button", { class: "btn small-btn quiet", id: "releaseSeat", onclick: () => seat("release") }, "Give up the seat")))
-    if (seatHeld) return el("div", { class: "seat taken", id: "seatTaken" }, el("b", {}, "Another device is driving for this team."), el("span", {}, "You will watch the race from here. The driver can give up the seat, or the host can free it."))
+    if (seatHeld) return el("div", { class: "seat taken", id: "seatTaken" }, el("b", {}, "Another device is driving for this team."), el("span", {}, "One iPad per team: you will watch the race from here. The driver can give up the seat, or the host can free it for this device."))
     return el("div", { class: "seat free", id: "seatFree" },
       el("b", {}, "This car has no driver yet."), el("span", {}, `${status} Without a driver the autopilot races it.`),
       el("button", { class: "btn primary big-btn", id: "claimSeat", onclick: () => seat("claim") }, "Take the wheel"))
   })
+  const hints = driveHints()
+  patchSlot(document.getElementById("hintSlot"), JSON.stringify(hints.map((h) => h[0])), () => (hints.length ? el("ul", { class: "drive-hints", id: "driveHints" }, hints.map(([id, text]) => el("li", { "data-hint": id }, text))) : null))
   const car = carFor(t, state.settings.budget, state.settings.stations)
   patchSlot(document.getElementById("carSlot"), JSON.stringify(car.attributes.map((a) => [a.id, a.pct, a.reason])), () => carBars(car))
 }
@@ -294,6 +342,38 @@ function advance(t) {
   if (mine) keepUp(mine, t, driveStep)
 }
 
+/**
+ * Taking a car over part-way through a race: a page that was reloaded, an iPad that replaces one
+ * the host freed, or a car whose reports the officials stopped taking. The car here starts from
+ * where the officials have it (the autopilot has been driving it), not from the grid, so the
+ * driver carries on from that point and the next report is one the officials accept.
+ */
+const RESUME_AFTER_S = 1
+let resuming = false
+let wasSeated = false
+function resumeFromOfficials() {
+  resuming = true
+  feed.restart()
+}
+function takeOver(snap) {
+  const g = entry()
+  let c = null
+  for (let i = 0; i < snap.cars.length; i++) if (snap.cars[i].id === teamId) c = snap.cars[i]
+  resuming = false
+  if (!g || !c) return
+  mine = createCar({ slot: g.slot, hold: g.hold })
+  mine.t = Math.max(0, snap.t)
+  mine.dist = c.d
+  mine.v = Math.max(0, c.v)
+  mine.lat = Number.isFinite(c.l) ? c.l : Number.isFinite(grid.focus?.lat) ? grid.focus.lat : 0
+  if (c.f !== null) {
+    mine.dist = RACE_M
+    mine.v = 0
+    mine.finished = true
+    mine.finishT = c.f
+  }
+}
+
 function startPractice() {
   const t = team()
   if (!t || state.race) return
@@ -303,10 +383,12 @@ function startPractice() {
   practising = true
   grid.key = ""
   shape = ""
+  sayPractice(true)
   render()
 }
 
 function stopPractice() {
+  sayPractice(false)
   practising = false
   mine = null
   grid.key = ""
@@ -315,6 +397,7 @@ function stopPractice() {
   render()
 }
 nodes.driveExit.addEventListener("click", stopPractice)
+nodes.takeWheel.addEventListener("click", () => seat("claim"))
 
 /** One step of practice: round and round the lap, alone. */
 function practiceStep() {
@@ -379,18 +462,22 @@ function frame(stamp) {
       } else if (state.race && !state.race.result && !mainHostOf(state)) {
         const t = raceT()
         const seated = driving()
-        if (seated) advance(t)
+        /* A seat taken after the start, or reports the officials no longer take: carry on from where they have the car. */
+        if (seated && ((!wasSeated && t > RESUME_AFTER_S) || feed.refused >= REFUSED_MAX)) resumeFromOfficials()
+        wasSeated = seated
+        if (resuming && feed.snap) takeOver(feed.snap)
+        if (seated && !resuming) advance(t)
         nextLine(grid, seated)
         SEAT.team = teamId
         SEAT.token = token
-        feed.exchange(Date.now(), seated, seated && t >= 0 ? mine : null, SEAT)
+        feed.exchange(Date.now(), seated, seated && !resuming && t >= 0 ? mine : null, SEAT)
         hud.lights(t)
         lastCue = carAhead(show(t, seated ? mine : null))
         instruments(lastCue, t)
         const g = entry()
         const lost = Date.now() - feed.lastAnswer > LOST_MS && t > -6
-        hud.note(!g ? "This team is not on the grid." : lost ? "No answer from the game: check this device's connection. The autopilot has your car until it is back." : t < 0 ? (seated ? "Lights out and away we go: accelerate when the five red lights go out." : "Watching: the autopilot or another device drives this car.")
-          : mine?.finished ? "Finished! Waiting for the others." : seated ? (t < g.hold ? `FIA start penalty: held for ${g.hold.toFixed(1)} s` : feed.refused >= REFUSED_MAX ? "Out of step with the race clock: the autopilot has the car." : "") : "Watching")
+        hud.note(!g ? "This team is not on the grid." : lost ? "No answer from the game: check this device's connection. The autopilot has your car until it is back." : t < 0 ? (seated ? (t < -(LIGHTS + 1) ? "On the grid. The room is meeting the teams: five red lights next." : "Lights out and away we go: accelerate when the five red lights go out.") : "Watching: the autopilot or another device drives this car.")
+          : mine?.finished && seated ? "Finished! Waiting for the others." : seated ? (resuming ? "Taking over from the autopilot…" : t < g.hold ? `FIA start penalty: held for ${g.hold.toFixed(1)} s` : "") : state.seats?.[teamId] ? "Watching: another device is driving this car." : "Watching: the autopilot has this car. Tap Take the wheel to drive it.")
       }
     }
   } catch (err) {
@@ -446,6 +533,9 @@ function render() {
   app.classList.toggle("hidden", showView)
   document.body.classList.toggle("driving", showView)
   nodes.driveExit.classList.toggle("hidden", !practising)
+  /* A car with no device at its wheel can be taken over during the race: a late iPad, or a replacement for one the host freed. */
+  nodes.takeWheel.classList.toggle("hidden", !(racing && t && !token && !state.seats?.[teamId] && entry()))
+  keepAwake(showView)
   if (!t) {
     teamId = ""
     return renderChooser()
@@ -461,6 +551,8 @@ function render() {
       feed.restart()
       clearMarks(fx)
       grid.key = ""
+      resuming = false
+      wasSeated = false
     }
     return
   }

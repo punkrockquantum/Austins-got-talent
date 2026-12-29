@@ -104,9 +104,12 @@ export async function launchChrome({ width = 1024, height = 768, flags = [], gpu
     listeners.set(key, [...(listeners.get(key) || []), fn])
   }
 
-  /** Open a page (a new tab) and return a driver for it. `size` overrides the viewport for this page (a phone next to an iPad); `size.touch` makes it a touch screen. */
+  /** Open a page (a new tab) and return a driver for it. `size` overrides the viewport for this page (a phone next to an iPad); `size.touch` makes it a touch screen, `size.window` gives it its own window, `size.device` its own storage too. */
   async function page(size = {}) {
-    const { targetId } = await send("Target.createTarget", { url: "about:blank" })
+    /* `size.window` gives the page a window of its own: it stays visible, and keeps drawing, while another page is in front (several drivers in one race). */
+    /* `size.device` makes it another device altogether: storage of its own (a seat's token is kept there), as well as its own window. */
+    const context = size.device ? (await send("Target.createBrowserContext", {})).browserContextId : undefined
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", ...(size.window || size.device ? { newWindow: true } : {}), ...(context ? { browserContextId: context } : {}) })
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true })
     const errors = []
     on(sessionId, "Runtime.exceptionThrown", (p) => errors.push(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || "exception"))

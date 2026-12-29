@@ -64,7 +64,12 @@ export function staticFiles(root) {
     let path = join(root, clean || "index.html")
     if (path !== root && !path.startsWith(root + sep)) return send(res, 403, { error: "Forbidden" })
     try {
-      let info = await stat(path)
+      /* A page can be typed without its ending (/drive for /drive.html), which is what a cloud host's file server does too: the address read out in a room is short. */
+      let info = await stat(path).catch((err) => {
+        if (extname(path)) throw err
+        path = `${path}.html`
+        return stat(path)
+      })
       if (info.isDirectory()) {
         path = join(path, "index.html")
         info = await stat(path)

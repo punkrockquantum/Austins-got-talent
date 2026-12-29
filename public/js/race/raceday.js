@@ -19,9 +19,24 @@ import { POINTS, computerCount } from "../results.js"
 
 export { POINTS, RACE_POINT_MULT, GRID_SIZE, COMPUTER_MIN, computerCount, teamsOnly, beatLine } from "../results.js"
 
-/** From the host's "Start race" to lights out: a moment to get ready, then five red lights a second apart. */
+/** From the host's "Start race" to lights out with nobody to introduce: a moment to get ready, then five red lights a second apart. */
 export const START_LEAD_MS = 8000
 export const LIGHTS = 5
+/** Before the lights the projector walks the grid: this long at each team's car, so the room knows which car is whose. */
+export const GRID_WALK_MS = 1200
+export const GRID_WALK_TEAMS = 10
+/** From the host's "Start race" to lights out: the grid walk past each team's car, then START_LEAD_MS. */
+export const startLeadMs = (teams) => START_LEAD_MS + GRID_WALK_MS * Math.max(0, Math.min(GRID_WALK_TEAMS, Math.floor(teams) || 0))
+/**
+ * Whose car the grid walk is at, `t` seconds after lights out (negative before them): the index of
+ * the team in grid order, or -1 when the walk is over (or has not begun). `teams` is how many
+ * teams are on the grid.
+ */
+export function gridWalkAt(t, teams) {
+  const n = Math.max(0, Math.min(GRID_WALK_TEAMS, teams))
+  const into = t * 1000 + START_LEAD_MS + GRID_WALK_MS * n
+  return into < 0 || t * 1000 >= -START_LEAD_MS ? -1 : Math.min(n - 1, Math.floor(into / GRID_WALK_MS))
+}
 /** A driver whose reports stop for this long is taken over by the autopilot. */
 export const DROP_S = 3
 /**
@@ -48,6 +63,10 @@ export const FINISH_GRACE_S = 20
 /** No driver can cover more ground than the autopilot's run played this much faster, plus a few metres: the ceiling for a reported position. */
 export const CEILING_PACE = 1.1
 export const CEILING_M = 25
+
+/** A car backs up at BASE.reverseV at most: a report may be behind the last one by that, played this much faster, plus a few metres. */
+export const REVERSE_PACE = 1.2
+export const REVERSE_SLACK_M = 3
 
 /** This many of the best teams start ahead of every computer car; behind them the grid is mixed. */
 export const FRONT_TEAMS = 3
@@ -164,9 +183,10 @@ export function carAt(g, line, live, t) {
 /**
  * Why a driver's report cannot be accepted, or null. A report is { d, v, ft?, l?, x? }: distance
  * and speed now, the finishing time once the car has finished, and optionally where the car is
- * across the road (metres, between the barriers) and whether it has crashed (0 or 1). It must move
- * forward, stay under the ceiling of what that car could possibly have covered, and finish no
- * earlier than that allows. A finished car may say so again later (its first word may have been
+ * across the road (metres, between the barriers) and whether it has crashed (0 or 1). It must stay
+ * under the ceiling of what that car could possibly have covered, go backwards no faster than a
+ * car can reverse (a driver backing out of a barrier is still that car's driver, and is shown
+ * where the car really is), and finish no earlier than the ceiling allows. A finished car may say so again later (its first word may have been
  * lost): the same ceiling applies. The officials referee progress, not contact: a crash is the
  * driver's word, and costs only the driver.
  */
@@ -176,9 +196,9 @@ export function reportProblem(g, line, last, report, t) {
   if (l !== undefined && !(Number.isFinite(l) && Math.abs(l) <= WALL_M + 0.5)) return "That is not on the circuit"
   if (x !== undefined && x !== 0 && x !== 1) return "A crash is 0 or 1"
   if (t < 0) return d <= gridDist(g) + 1 && v === 0 ? null : "The lights are still on"
-  if (v < 0 || v > topSpeed(g.car) * 1.05) return "No car is that fast"
+  if (v < -BASE.reverseV * 1.05 || v > topSpeed(g.car) * 1.05) return "No car is that fast"
   if (d < gridDist(g) - 1 || d > RACE_M + 60) return "That is not on the circuit"
-  if (last && d < last.d - 0.5) return "A car cannot go backwards"
+  if (last && d < last.d - (REVERSE_SLACK_M + BASE.reverseV * REVERSE_PACE * (Number.isFinite(last.at) ? Math.max(0, t - last.at) : 0))) return "No car reverses that fast"
   if (d > distanceAt(line, t * CEILING_PACE) + CEILING_M) return "No driver could have got that far yet"
   if (d >= RACE_M) {
     if (!Number.isFinite(ft)) return "A finished car reports its finishing time"

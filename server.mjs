@@ -34,6 +34,7 @@ import { guard } from "./server/guard.mjs"
 import { rules } from "./server/rules.mjs"
 import { racing } from "./server/race.mjs"
 import { linking } from "./server/sync.mjs"
+import { reaching } from "./server/reach.mjs"
 import { router } from "./server/routes.mjs"
 
 export { proxyTrust, clientAddress, proxySummary } from "./server/http.mjs"
@@ -67,11 +68,13 @@ export const bindAddress = node?.bindAddress
  * host passes its own. `mainHost` makes this a computer that can be linked to a main host: the
  * address from MAIN_HOST or main-host.txt (see mainHostFrom), or "" when neither sets one and Host
  * controls may. Left out (a cloud host), the game can be a main host but never links to one.
+ * `reach` says how a laptop's game can be reached from the room (see server/reach.mjs); left out,
+ * the game is reached at whatever address its pages were opened at.
  *
  * The game is one object, `game`, that every part in server/ is handed: the state, the store, the
  * PINs, and each part's functions once it has been made. Nothing in it uses a timer or the network.
  */
-export function createApp({ dataDir, env = process.env, store = node.fileStore(dataDir || node.DATA_DIR), mainHost } = {}) {
+export function createApp({ dataDir, env = process.env, store = node.fileStore(dataDir || node.DATA_DIR), mainHost, reach } = {}) {
   const game = { env, store, pins: resolvePins(env), files: node?.files, state: loadState(store) }
   game.save = () => store.save(game.state)
   game.bump = () => {
@@ -80,6 +83,7 @@ export function createApp({ dataDir, env = process.env, store = node.fileStore(d
   }
   Object.assign(game, guard(game))
   Object.assign(game, linking(game, mainHost))
+  Object.assign(game, reaching(game, reach))
   Object.assign(game, rules(game))
   Object.assign(game, racing(game))
   const handle = router(game)
@@ -87,4 +91,4 @@ export function createApp({ dataDir, env = process.env, store = node.fileStore(d
   return { handle, save: game.save, getState: () => game.state, close: () => {}, link: game.link }
 }
 
-if (node?.isDirectRun(import.meta.url)) (await import(beside("./server/launch.mjs"))).launch({ createApp, resolvePins, pinSummary })
+if (node?.isDirectRun(import.meta.url)) await (await import(beside("./server/launch.mjs"))).launch({ createApp, resolvePins, pinSummary })

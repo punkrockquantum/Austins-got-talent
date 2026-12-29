@@ -9,7 +9,7 @@ import { TEAM_COLORS, TEAM_NAME_MAX, RECENT_MAX, UPGRADES, STATIONS, tablePoints
 import { boardFor, teamSeconds, standings } from "../public/js/model.js"
 import { tableStory } from "../public/js/report.js"
 import { phaseOf } from "../public/js/session.js"
-import { timelineFor, teamsOnly, computerCars, COMPUTER_CARS, START_LEAD_MS, FINISH_GRACE_S } from "../public/js/race/raceday.js"
+import { timelineFor, teamsOnly, computerCars, COMPUTER_CARS, startLeadMs, FINISH_GRACE_S } from "../public/js/race/raceday.js"
 import { distanceAt } from "../public/js/race/physics.js"
 import { respond } from "../cloud/adapter.mjs"
 import { pick } from "./routes.js"
@@ -92,7 +92,7 @@ test("a fresh game is open at once: with no host action a team adds itself and l
     assert.equal(health.phase, "open", "a new game is open, untimed play")
     assert.equal(health.teams, 0)
     const s = fresh.getState()
-    assert.deepEqual(Object.keys(s).sort(), ["clock", "id", "race", "readout", "recent", "seats", "settings", "sync", "teamSeq", "teams", "version"], "the state holds no queues, pitches or table check-ins")
+    assert.deepEqual(Object.keys(s).sort(), ["clock", "id", "race", "readout", "recent", "room", "seats", "settings", "sync", "teamSeq", "teams", "version"], "the state holds no queues, pitches or table check-ins")
     assert.deepEqual(s.sync, { host: "", via: "", game: null, full: true, queue: [], moved: {}, notes: [], refs: {}, gone: [] }, "and the bookkeeping for linked games is empty")
     assert.equal(s.clock.status, "open")
     assert.equal(s.clock.endsAt, null, "nothing expires")
@@ -550,9 +550,19 @@ test("the driving seat: the first device to claim it holds it with a token only 
   await host("/api/host/race", {})
   assert.equal((await seat(b.id, { action: "claim" })).status, 200, "a driver can still take a seat while the lights come on")
   app.getState().race.startsAt = Date.now() - 1000
-  assert.match((await seat(b.id, { action: "release" })).json.error, /The race has started: the seats are fixed/)
-  assert.equal((await seat(a.id, { action: "claim" })).status, 409)
-  assert.equal((await host("/api/host/seat", { team: a.id })).status, 409)
+  assert.match((await seat(b.id, { action: "release" })).json.error, /Another device holds this car's seat/, "after lights out a seat is still its holder's alone")
+  assert.equal((await seat(a.id, { action: "claim" })).status, 409, "a second device is told the car has a driver, during the race too")
+  /* Mid-race the host frees a seat for a replacement iPad: the old token is worth nothing, and the next device to ask has the car. */
+  assert.deepEqual(Object.keys((await host("/api/host/seat", { team: a.id })).json.seats), [b.id])
+  assert.equal((await call("/api/race/report", { team: a.id, token: other.json.token, d: 10, v: 5 })).status, 403, "the freed iPad's reports are refused")
+  const replacement = await seat(a.id, { action: "claim" })
+  assert.equal(replacement.status, 200, "a free seat can be taken after lights out")
+  assert.notEqual(replacement.json.token, other.json.token)
+  assert.equal((await seat(a.id, { action: "claim", token: replacement.json.token })).json.token, replacement.json.token, "the same device asking again (a reload) keeps its seat")
+  /* Practising is the holder's to say, and only before the race. */
+  assert.equal((await seat(a.id, { action: "practice", on: true })).status, 403)
+  assert.equal((await seat(a.id, { action: "practice", on: true, token: replacement.json.token })).status, 200)
+  assert.equal((await stateNow()).seats[a.id].practising, undefined, "nobody is practising once the race is on")
 
   /* Team-side race actions are rate limited per address: enough for a room, not for a flood. */
   await host("/api/host/unrace", {})
@@ -587,7 +597,7 @@ test("the race: started by the host, five lights, every car live from the clock,
   const race = started.json.race
   assert.deepEqual(Object.keys(race).sort(), ["format", "grid", "result", "startedBy", "startsAt"])
   assert.deepEqual([race.format, race.startedBy, race.result], [RACE_FORMAT, "host", null])
-  assert.ok(race.startsAt >= before + START_LEAD_MS && race.startsAt <= Date.now() + START_LEAD_MS, "lights out is eight seconds after the host's start")
+  assert.ok(race.startsAt >= before + startLeadMs(race.grid.filter((g) => !g.npc).length) && race.startsAt <= Date.now() + startLeadMs(race.grid.filter((g) => !g.npc).length), "lights out is eight seconds and a grid walk after the host's start")
   assert.deepEqual(teamsOnly(race.grid).map((g) => [g.id, g.slot]), [[a.id, 1], [b.id, 2], [c.id, 3]], "the grid order is the ladder order: most seconds found starts on pole")
   /* Computer cars fill the grid to twelve: invented, numbered, on autopilot, and chosen by the start time alone. */
   const computers = race.grid.filter((g) => g.npc)
@@ -622,7 +632,7 @@ test("the race: started by the host, five lights, every car live from the clock,
 
   /* Twenty seconds in: the autopilot cars are where the clock puts them; the driver's car is where the driver says, if that is possible. */
   const lines = Object.fromEntries(race.grid.map((g) => [g.id, timelineFor(g)]))
-  fastForward(app, 20 + START_LEAD_MS / 1000)
+  fastForward(app, 20 + startLeadMs(app.getState().teams.length) / 1000)
   const live = (await call("/api/race/live")).json
   const t = (live.now - live.startsAt) / 1000
   assert.ok(t > 19.9 && t < 20.1 + (Date.now() - before) / 1000, `twenty seconds in, and however long this test has taken since the start (${t} s)`)
@@ -657,7 +667,7 @@ test("the race: started by the host, five lights, every car live from the clock,
   assert.equal(hasty.status, 200, "reports closer together than a sixteenth of a second are not looked at")
   assert.equal((await call("/api/race/live")).json.cars[0].d, Math.round(good * 10) / 10)
   await new Promise((resolve) => setTimeout(resolve, 80))
-  assert.match((await report({ d: good - 50, v: 61.5 })).json.error, /cannot go backwards/)
+  assert.match((await report({ d: good - 50, v: 61.5 })).json.error, /No car reverses that fast/)
   /* Where the car is across the road, and a crash: optional, bounded, and shown to every screen. Hostile ones are refused and change nothing. */
   for (const bad of [{ l: 40 }, { l: -1e6 }, { l: "left" }, { l: {} }, { x: 7 }, { x: "crash" }, { l: 2, x: -1 }]) {
     const refused = await report({ d: good + 1, v: 60, ...bad })
@@ -736,7 +746,7 @@ test("a driver who finishes: the finishing time stands, the others get a short t
     for (let i = 0; i < 6; i++) await get(game, "/api/race/live")
 
     /* A hundred and two seconds in, the driver of the standard car crosses the line: ahead of every autopilot, the better car's included. */
-    fastForward(game, 102 + START_LEAD_MS / 1000)
+    fastForward(game, 102 + startLeadMs(3) / 1000)
     game.save()
     assert.ok(lines.t2.finishT > 103 && lines.t1.finishT > lines.t2.finishT, "on autopilot the better car would have won")
     const tooEarly = await post("/api/race/report", { team: "t1", token, d: 4800, v: 50, ft: 60 })
@@ -854,8 +864,9 @@ test("the poll: an unchanged game is answered without the state, a changed one w
   assert.equal(next.json.version, s.version + 1)
   assert.equal(next.json.teams[0].choices.location, "colo")
   assert.ok(next.json.now >= s.now)
-  const { sync, ...game } = app.getState()
-  assert.deepEqual({ ...next.json, now: 0 }, { ...game, now: 0 }, "the poll carries the whole game and nothing else: not the bookkeeping for linked games, and no link on a game that is not linked")
+  const { sync, room, ...game } = app.getState()
+  assert.deepEqual(room, { address: "" }, "the address the organiser set for the room is kept with the game")
+  assert.deepEqual({ ...next.json, now: 0 }, { ...game, reach: { mode: "hosted", urls: [], set: "", fixed: false }, now: 0 }, "the poll carries the whole game and nothing else: not the bookkeeping for linked games, and no link on a game that is not linked")
   assert.ok(sync && !("sync" in next.json) && !("link" in next.json))
 })
 
@@ -974,7 +985,7 @@ test("a save written before the simplification loads cleanly: teams and choices 
   try {
     assert.deepEqual(await readdir(other), ["state.json"], "the save was read, not set aside as damaged")
     const s = structuredClone(loaded.getState())
-    assert.deepEqual(Object.keys(s).sort(), ["clock", "id", "race", "readout", "recent", "seats", "settings", "sync", "teamSeq", "teams", "version"], "queues, pitches, availability and table check-ins are dropped")
+    assert.deepEqual(Object.keys(s).sort(), ["clock", "id", "race", "readout", "recent", "room", "seats", "settings", "sync", "teamSeq", "teams", "version"], "queues, pitches, availability and table check-ins are dropped")
     assert.deepEqual(s.sync, { host: "", via: "", game: null, full: true, queue: [], moved: {}, notes: [], refs: {}, gone: [] }, "an old save has never been linked")
     assert.deepEqual([s.id, s.version, s.teamSeq], [saved.id, saved.version, 2])
     assert.deepEqual(s.settings, { budget: "standard", stations: ["network", "oem", "dc", "compute"] })
@@ -1034,7 +1045,7 @@ test("older saves migrate too: retired tables and stray keys go, an old locked p
     ],
   })
   assert.equal(s.pins, undefined)
-  assert.deepEqual(Object.keys(s).sort(), ["clock", "id", "race", "readout", "recent", "seats", "settings", "sync", "teamSeq", "teams", "version"])
+  assert.deepEqual(Object.keys(s).sort(), ["clock", "id", "race", "readout", "recent", "room", "seats", "settings", "sync", "teamSeq", "teams", "version"])
   assert.deepEqual(s.settings, { budget: "standard", stations: ["compute", "network", "oem"] }, "retired tables and the old session plan's minutes are gone")
   assert.equal(s.clock.status, "running", "a running timer carries on")
   assert.equal(s.clock.endsAt, endsAt)

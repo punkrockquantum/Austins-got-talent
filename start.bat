@@ -35,8 +35,11 @@ rem An office network that inspects HTTPS re-signs certificates: let Node trust 
 rem this computer trusts. PODIUM_OPEN asks the game to open the browser once it is ready.
 set "NODE_USE_SYSTEM_CA=1"
 set "PODIUM_OPEN=1"
+rem PODIUM_ASK: the game asks one question before it starts, this computer only or the room
+rem (iPads and other laptops on the same Wi-Fi), and remembers the answer for next time.
+set "PODIUM_ASK=1"
 echo.
-echo Starting Podium. The game opens in your browser in a moment.
+echo Starting Podium. Answer the question below; the game then opens in your browser.
 echo Leave this window open while you play. To stop the game, close this window.
 echo.
 "%NODE%" server.mjs

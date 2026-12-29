@@ -205,8 +205,8 @@ test("Host controls, the projector and Drive on a linked computer: the event is 
     await hub.waitFor(`document.querySelector('[data-team="${team.id}"]')`, 8000, "the team list")
     await hub.click(`[data-team="${team.id}"]`)
     await hub.waitFor(`document.getElementById("onGrid")`, 8000, "On the grid")
-    assert.equal(await hub.evaluate(`document.getElementById("driveBtn").href`), `${main.base}/drive.html?team=${team.id}`)
-    assert.ok((await text(hub, "#driveAddress")).includes(`${main.base.replace("http://", "")}/drive.html`), "the address for a phone is the main host's")
+    assert.equal(await hub.evaluate(`document.getElementById("driveBtn").href`), `${main.base}/drive.html?team=${team.id}&take=1`, "Drive goes to the main host and takes the seat there")
+    assert.ok((await text(hub, "#driveAddress")).includes(`${main.base.replace("http://", "")}/drive`), "the address for a phone is the main host's")
     const drive = await open(`${a.base}/drive.html?team=${team.id}`)
     await drive.waitFor(`document.getElementById("driveOnMain")`, 8000, "the way to the main host's driver page")
     assert.equal(await drive.evaluate(`document.getElementById("driveOnMain").href`), `${main.base}/drive.html?team=${team.id}`)
@@ -216,14 +216,14 @@ test("Host controls, the projector and Drive on a linked computer: the event is 
     const projector = await open(`${a.base}/race.html`)
     await projector.waitFor(`document.getElementById("runRaceElsewhere")`, 8000, "Start race pointing at the main host")
     assert.equal(await count(projector, "#racePassword"), 0)
-    assert.ok((await text(projector, "#driveAddress")).includes(`${main.base.replace("http://", "")}/drive.html`))
+    assert.ok((await text(projector, "#driveAddress")).includes(`${main.base.replace("http://", "")}/drive`), "the lobby's code and address are the main host's")
     await post(main.base, "/api/host/race", {}, DEFAULT_PINS.host)
     await projector.waitFor(`document.getElementById("raceElsewhere")`, 15_000, "the race, on the main host")
     assert.equal(await projector.evaluate(`document.querySelector("#raceElsewhere #mainHostProjector").href`), `${main.base}/race.html`)
     assert.equal(await count(projector, "#liveRace"), 0, "the linked computer does not pretend to show the race")
     await drive.waitFor(`document.getElementById("driveOnMain")`, 5000)
     await hub.waitFor(`document.getElementById("hubRaceOn")`, 10_000, "the hub during the race")
-    assert.equal(await hub.evaluate(`document.querySelector("#hubRaceOn a").href`), `${main.base}/drive.html?team=${team.id}`)
+    assert.equal(await hub.evaluate(`document.querySelector("#hubRaceOn a").href`), `${main.base}/drive.html?team=${team.id}&take=1`)
 
     /* The race is classified on the main host; the podium arrives on the linked computer's projector. */
     main.app.getState().race.startsAt -= 400_000

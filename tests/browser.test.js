@@ -616,7 +616,7 @@ test("host controls: one masked PIN field → the progress grid → an upgrade �
 
     /* The grid panel: every team in ladder order, whether it has entered and whether its car has a driver. Nobody has yet. */
     assert.equal(await count(host, "#raceGrid tbody tr"), 3)
-    assert.match(await text(host, '#raceGrid tr[data-team="t2"]'), /^P1Blue.*Not yet: starts with the car it has.*Autopilot/)
+    assert.match(await text(host, '#raceGrid tr[data-team="t2"]'), /^P1Blue.*Not yet: starts with the car it has.*No iPad yet: autopilot/)
     assert.equal(await text(host, "#hostRunRace"), "Start race")
 
     assert.equal(await shows(host), false, "the PIN is nowhere on the host page or in its address")
@@ -659,7 +659,7 @@ test("the race: enter from the hub → take the wheel on a phone → practise �
     assert.equal(await text(hub, "#gridBadge"), "On the grid")
     assert.equal(await count(hub, "#onGrid .attr"), 4)
     assert.equal(await count(hub, "#enterRaceBtn, #hubNextBtn"), 0, "no more tables to start")
-    assert.ok((await text(hub, "#driveAddress")).includes("/drive.html"), "the address for a phone")
+    assert.ok((await text(hub, "#driveAddress")).includes("/drive"), "the address for a phone")
     assert.equal(await count(hub, "#onGrid svg.qr path"), 1, "and a QR code to scan instead of typing it")
     assert.ok((await stateNow()).teams[0].entered, "the server has the entry")
     assert.equal((await post("/api/teams/t1/choices", { station: "oem", choices: { vendor: "tier1" } })).status, 409, "and refuses further choices for that team")
@@ -667,17 +667,15 @@ test("the race: enter from the hub → take the wheel on a phone → practise �
     await hub.waitFor(`(document.getElementById("bannerSlot")?.textContent || "").includes("Your car is on the grid")`, 8000, "the table says the car is locked")
     assert.equal(await count(hub, "#tableBoard .seg-btn:not(:disabled)"), 0, "its dials are closed")
 
-    /* The driver's phone: pick the team, take the wheel, practise. Another team's seat, held elsewhere, can only be watched. */
+    /* The driver's device: one tap on the team and it has the car. Then practise. Another team's seat, held elsewhere, can only be watched. */
     await phone.goto(`${base}/drive.html`)
     await phone.waitFor(`document.querySelector('[data-team="t1"]')`, 8000, "the teams to drive for")
     await phone.click('[data-team="t1"]')
-    await phone.waitFor(`document.getElementById("claimSeat")`, 8000, "Take the wheel")
+    await phone.waitFor(`document.getElementById("seatMine")`, 8000, "the seat, from that one tap")
     assert.equal(await count(phone, "#carSlot .attr"), 4, "the driver sees the car")
     assert.equal(await count(phone, "#controlsKeys .keycap, #controlsTouch .controls-pad") > 3, true, "the controls for this device, drawn")
     assert.ok((await text(phone, "#driveHow")).includes("LIFT") && (await text(phone, "#driveHow")).includes("the car brakes for you"), "and how the cue works, in a line")
     assert.equal(await count(phone, "#driveLobby svg.f1-car"), 1, "the team's car, drawn")
-    await phone.click("#claimSeat")
-    await phone.waitFor(`document.getElementById("seatMine")`, 8000, "the seat")
     assert.ok((await stateNow()).seats.t1.hash, "the seat is claimed")
     const elsewhere = await post("/api/teams/t1/seat", { action: "claim" })
     assert.equal(elsewhere.status, 409, "one driver per team: a second device cannot take the seat")
@@ -712,10 +710,13 @@ test("the race: enter from the hub → take the wheel on a phone → practise �
     await projector.goto(`${base}/race.html`)
     await projector.front()
     await projector.waitFor(`document.querySelector('#gridChips [data-team="t1"]')`, 8000, "the grid on the projector")
-    assert.ok((await text(projector, '#gridChips [data-team="t1"]')).includes("On the grid · driver ready"))
-    assert.ok((await text(projector, '#gridChips [data-team="t2"]')).includes("Still at the tables"))
-    assert.ok((await text(projector, "#driveAddress")).includes("/drive.html"))
-    assert.equal(await count(projector, ".drive-phone svg.qr path"), 1, "the projector carries the QR code too")
+    assert.ok((await text(projector, '#gridChips [data-team="t1"]')).includes("Practising · on the grid"), "the lobby shows the team whose driver is practising")
+    assert.equal(await projector.evaluate(`document.querySelector('#gridChips [data-team="t1"]').dataset.seat`), "practising")
+    assert.ok((await text(projector, '#gridChips [data-team="t2"]')).includes("No iPad yet · still at the tables"))
+    assert.match(await text(projector, "#driveAddress"), /Scan the code, or type 127\.0\.0\.1:\d+\/drive$/, "one short address to type")
+    assert.equal(await count(projector, "#raceLobby svg.qr path"), 1, "and one large QR code")
+    assert.equal(await text(projector, "#lobbyCount"), "1 of 2 teams with an iPad in the seat")
+    assert.equal((await fetch(`${base}/drive`)).status, 200, "the short address opens the driver's page")
 
     /* The host starts the race: everyone is entered, and the lights come on everywhere. */
     await host.goto(`${base}/host.html`)

@@ -49,18 +49,36 @@ export function fileStore(dataDir) {
   }
 }
 
-export function lanAddresses(networkInterfaces) {
+/** Adapters that are not the room's network: VPNs, tunnels, virtual machines, containers, Apple's device-to-device links. */
+const VIRTUAL_ADAPTER = /^(utun|tun|tap|ppp|ipsec|wg|zt|docker|br-|veth|vmnet|vboxnet|virbr|bridge|awdl|llw|anpi|gif|stf)|vethernet|virtual|vmware|hyper-v|wsl|vpn|zerotier|tailscale|anyconnect|globalprotect|forti|wireguard|tunnel/i
+const ROOM_ADAPTER = /^(en|eth|wlan|wl|wi-?fi|ethernet)/i
+
+/**
+ * This computer's addresses on the networks it is joined to, the likeliest room network first:
+ * [{ address, name, virtual }]. A home or venue network (192.168, then 10, then 172.16 to 31) on a
+ * Wi-Fi or Ethernet adapter comes before anything on a VPN, a tunnel or a virtual machine's
+ * adapter, and before carrier-grade addresses (100.64/10, which mesh VPNs use). Addresses a
+ * computer gives itself when no network answers (169.254) are left out: nothing can reach them.
+ * The order is a best guess, so every screen that shows the first also lists the rest.
+ */
+export function roomAddresses(networkInterfaces) {
   let ifaces
   try {
     ifaces = networkInterfaces()
-  } catch (err) {
-    console.error(`[podium] Could not list network interfaces (${err.code || err.message}).`)
+  } catch {
     return []
   }
-  return Object.values(ifaces)
-    .flat()
-    .filter((i) => i && (i.family === "IPv4" || i.family === 4) && !i.internal)
-    .map((i) => i.address)
+  const found = []
+  for (const [name, list] of Object.entries(ifaces || {})) {
+    for (const i of list || []) {
+      if (!i || (i.family !== "IPv4" && i.family !== 4) || i.internal || !isIP(String(i.address)) || i.address.startsWith("169.254.")) continue
+      const [a, b] = i.address.split(".").map(Number)
+      const virtual = VIRTUAL_ADAPTER.test(name) || (a === 100 && b >= 64 && b <= 127)
+      const range = a === 192 && b === 168 ? 0 : a === 10 ? 1 : a === 172 && b >= 16 && b <= 31 ? 2 : 3
+      found.push({ address: i.address, name, virtual, rank: (virtual ? 100 : 0) + range * 2 + (ROOM_ADAPTER.test(name) ? 0 : 1) })
+    }
+  }
+  return found.sort((x, y) => x.rank - y.rank).map(({ address, name, virtual }) => ({ address, name, virtual }))
 }
 
 /** True when the file at `url` is the one Node was started with (`node server.mjs`), not one that was imported. */

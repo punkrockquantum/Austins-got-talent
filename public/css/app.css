@@ -1066,3 +1066,59 @@ svg.cota .car-smoke { animation: car-smoke 0.5s ease-in-out infinite alternate; 
 #classification tr.npc b { font-weight: 600; }
 .podium-block .podium-beat { margin-top: 4px; padding: 2px 8px; border-radius: 9px; background: rgba(0, 0, 0, 0.45); font-size: 12px; }
 .readout-links .readout-link span { display: block; }
+
+/* ----------------------------------------------------------- race day with one iPad per team */
+.race-lobby { display: flex; align-items: center; gap: 22px; margin-top: 10px; padding: 14px 16px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); }
+.race-lobby .qr { width: clamp(150px, 15vw, 260px); height: auto; flex: none; border-radius: 10px; }
+.lobby-words { display: grid; gap: 6px; min-width: 0; }
+.lobby-words h3 { margin: 0; font-size: 24px; }
+.lobby-address { margin: 0; font-size: 20px; color: var(--muted); overflow-wrap: anywhere; }
+.lobby-address b { display: block; font-size: clamp(26px, 2.6vw, 44px); line-height: 1.1; color: #fde68a; font-variant-numeric: tabular-nums; }
+.lobby-how { margin: 0; font-size: 17px; }
+.lobby-count { margin: 0; font-size: 17px; color: var(--muted); }
+.lobby-count b { color: var(--text); font-size: 22px; }
+.lobby-closed { display: grid; gap: 6px; font-size: 18px; }
+.lobby-closed b { color: #fca5a5; font-size: 21px; }
+.seat-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: #6b7280; vertical-align: baseline; }
+[data-seat="ready"] .seat-dot { background: #22c55e; }
+[data-seat="practising"] .seat-dot { background: #fbbf24; }
+.grid-chip[data-seat="ready"] span:last-child, .grid-chip[data-seat="practising"] span:last-child { color: #86efac; }
+.grid-chip[data-seat="none"] span:last-child { color: var(--muted); }
+.grid-walk { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 2px 18px; padding: 12px 26px; border-radius: 16px; background: rgba(8, 10, 14, 0.92); border: 2px solid var(--c, #fff); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55); max-width: 92%; }
+.grid-walk .walk-pos { grid-row: 1 / 3; font-size: 54px; font-weight: 900; color: var(--c, #fff); font-variant-numeric: tabular-nums; }
+.grid-walk .walk-car { grid-row: 1 / 3; display: grid; }
+.grid-walk .walk-name { font-size: 40px; font-weight: 900; line-height: 1.05; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid-walk small { font-size: 16px; color: var(--muted); }
+.walk-spot { animation: walk-spot 1.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes walk-spot { from { stroke-opacity: 1; } to { stroke-opacity: 0.25; } }
+.car-label.spot rect { stroke-width: 3; }
+.tower div.spot { outline: 2px solid #fde68a; }
+@media (prefers-reduced-motion: reduce) { .walk-spot { animation: none; } }
+.room-panel .room-address { font-size: 22px; font-weight: 800; color: #fde68a; overflow-wrap: anywhere; }
+.room-panel .room-others { display: grid; gap: 6px; margin: 8px 0; }
+.room-panel .room-others div { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.room-panel .qr { width: 132px; height: auto; border-radius: 8px; }
+.room-panel .room-now { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.room-panel[data-open="false"] .room-closed b { color: #fca5a5; }
+.drive-hints { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 15px; color: var(--muted); }
+.drive-hints li::before { content: "• "; }
+.turn-hint { position: absolute; left: 50%; top: calc(74px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: rgba(8, 10, 14, 0.78); border: 1px solid var(--line); font-size: 13px; font-weight: 700; color: #e5e7eb; pointer-events: none; white-space: nowrap; }
+/* An iPad in two hands: the pads sit where the thumbs are, a little up from the corners and clear of the edge a back-swipe starts from. */
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 600px) {
+  .pad-steer { left: calc(28px + env(safe-area-inset-left, 0px)); bottom: calc(max(36px, 7vh) + env(safe-area-inset-bottom, 0px)); width: min(36vw, 400px); height: 150px; }
+  .pad-steer i { width: 84px; height: 84px; margin: -42px 0 0 -42px; }
+  .pad-pedals { right: calc(28px + env(safe-area-inset-right, 0px)); bottom: calc(max(36px, 7vh) + env(safe-area-inset-bottom, 0px)); width: min(24vw, 260px); height: 300px; }
+  .pad b { font-size: 32px; }
+  .pad-brake b { font-size: 24px; }
+  .hud-box { min-width: 120px; }
+  .hud-box b { font-size: 38px; }
+  body.touch-drive .drive-note { bottom: calc(max(36px, 7vh) + 320px + env(safe-area-inset-bottom, 0px)); font-size: 17px; }
+  body.touch-drive #miniMap { width: 180px; height: 120px; top: calc(96px + env(safe-area-inset-top, 0px)); }
+}
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 600px) and (orientation: landscape) {
+  body.touch-drive .drive-note { bottom: calc(max(36px, 7vh) + env(safe-area-inset-bottom, 0px)); left: 42vw; right: 30vw; }
+}
+.turn-hint { display: none; }
+@media (orientation: portrait) { body.touch-drive .turn-hint { display: block; animation: hint-away 9s forwards; } }
+@keyframes hint-away { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.team-button[data-seat="taken"] { opacity: 0.72; }

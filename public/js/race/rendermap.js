@@ -72,9 +72,13 @@ export function create(host, { grid }) {
     labels.append(plate)
     const turn = transformOn(body)
     transformOn(body).setScale(CAR_ON_MAP, CAR_ON_MAP)
-    return [g.id, { ring, smoke, lead, width, move: transformOn(node), turn, plateAt: transformOn(plate), x: 0, y: 0, lx: 0, ly: 0, ringOn: false, smokeOn: false }]
+    return [g.id, { ring, smoke, lead, plate, width, move: transformOn(node), turn, plateAt: transformOn(plate), x: 0, y: 0, lx: 0, ly: 0, ringOn: false, smokeOn: false }]
   }))
-  svg.append(labels)
+  /* The grid walk's spotlight: one ring, moved to the car the walk is at. */
+  const spot = svgNode("circle", { r: 40, fill: "none", stroke: "#fde68a", "stroke-width": 5, class: "walk-spot hidden" })
+  const spotAt = transformOn(spot)
+  let spotId = ""
+  svg.append(spot, labels)
   host.append(svg)
   /** The parts in the order the scene's cars come in, and the same list to sort for the plates: made again only when the field is. */
   let drawn = null
@@ -140,6 +144,14 @@ export function create(host, { grid }) {
       }
     }
     placeLabels(placed)
+    const lit = scene.spot || ""
+    if (lit !== spotId) {
+      spotId = lit
+      spot.classList.toggle("hidden", !parts.has(lit))
+      for (const [id, part] of parts) part.plate.classList.toggle("spot", id === lit)
+    }
+    const at = parts.get(spotId)
+    if (at) spotAt.setTranslate(at.x, at.y)
   }
 
   return {

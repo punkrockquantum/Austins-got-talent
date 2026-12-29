@@ -137,6 +137,8 @@ export function blankState() {
     recent: [],
     /* Who holds each car's driving seat: team id → { hash, at }. The seat's token itself is only ever in the driver's browser. */
     seats: {},
+    /* The address the organiser set for the room's iPads ("" for none): this computer's own, never sent on to a linked one. */
+    room: { address: "" },
     sync: blankSync(),
   }
 }
@@ -255,9 +257,9 @@ function migrateRace(saved, teams) {
   return { format: RACE_FORMAT, startedBy: oneLine(saved.startedBy, 24) || "host", startsAt: saved.startsAt, grid: saved.grid, result: result && { ...result, classification: rows(result.classification) } }
 }
 
-/** Saved seats: only for teams still in the game, and only the hash of the seat's token. */
+/** Saved seats: only for teams still in the game, and only the hash of the seat's token (and whether its driver is practising). */
 function migrateSeats(saved, teams) {
-  return Object.fromEntries(Object.entries(plainObject(saved)).filter(([id, seat]) => teams.some((t) => t.id === id) && /^[0-9a-f]{64}$/.test(String(seat?.hash)) && Number.isFinite(seat?.at)).map(([id, seat]) => [id, { hash: seat.hash, at: seat.at }]))
+  return Object.fromEntries(Object.entries(plainObject(saved)).filter(([id, seat]) => teams.some((t) => t.id === id) && /^[0-9a-f]{64}$/.test(String(seat?.hash)) && Number.isFinite(seat?.at)).map(([id, seat]) => [id, { hash: seat.hash, at: seat.at, ...(seat.practising === true ? { practising: true } : {}) }]))
 }
 
 /**
@@ -287,6 +289,7 @@ export function migrateState(saved) {
     race,
     recent: [],
     seats: {},
+    room: { address: cleanMainHost(saved.room?.address).host || "" },
     sync: migrateSync(saved.sync),
   }
   loaded.recent = migrateRecent(saved.recent, loaded.teams)

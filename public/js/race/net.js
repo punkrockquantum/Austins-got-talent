@@ -26,15 +26,13 @@ export function raceFeed({ onSeatLost = () => {}, onDone = () => {} } = {}) {
   const sync = clockSync()
   let offset = 0
   let lastSend = 0
-  /** The furthest this car has reported: backing out of a barrier never sends it backwards to the officials. */
-  let reported = -Infinity
 
   async function ask(car, seat) {
     try {
       let res
       if (car) {
-        reported = Math.max(reported, car.dist)
-        const body = { team: seat.team, token: seat.token, d: Math.round(reported * 10) / 10, v: Math.round(Math.max(0, car.v) * 10) / 10, ft: car.finishT, l: Math.round(car.lat * 10) / 10, x: car.crash > 0 ? 1 : 0 }
+        /* Where the car really is, backing up included: the room sees a driver reversing out of a barrier, not a car that has stopped. */
+        const body = { team: seat.team, token: seat.token, d: Math.round(car.dist * 10) / 10, v: Math.round(car.v * 10) / 10, ft: car.finishT, l: Math.round(car.lat * 10) / 10, x: car.crash > 0 ? 1 : 0 }
         res = await fetch("/api/race/report", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
         /* The seat is no longer this browser's: watch instead. */
         if (res.status === 403) onSeatLost()
@@ -73,7 +71,6 @@ export function raceFeed({ onSeatLost = () => {}, onDone = () => {} } = {}) {
     restart() {
       feed.refused = 0
       feed.snap = null
-      reported = -Infinity
       lastSend = 0
     },
     /**

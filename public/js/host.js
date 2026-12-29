@@ -15,7 +15,8 @@ import { briefView } from "/js/briefview.js"
 import { raceTime } from "/js/report.js"
 import { teamsOnly, beatLine, computerCount } from "/js/results.js"
 import { linkWords } from "/js/linkwords.js"
-import { el, clock, post, login, logout, session, watchState, gameClock, installErrorLogging, instructionsButton, confirmDialog, button, teamChip, WORDS, patchSlot, replaceKeepingScroll, setText, mainHostOf } from "/js/ui.js"
+import { el, clock, post, login, logout, session, watchState, gameClock, installErrorLogging, instructionsButton, confirmDialog, button, teamChip, WORDS, patchSlot, replaceKeepingScroll, setText, mainHostOf, qrImage } from "/js/ui.js"
+import { roomOf, roomProblem } from "/js/reach.js"
 
 installErrorLogging("host")
 
@@ -149,6 +150,10 @@ function renderTimer() {
     controls.length ? el("div", { class: "row timer-controls" }, controls) : null)
 }
 
+/** A car's seat as the host sees it: no iPad yet, an iPad ready, or its driver practising. */
+const seatWord = (s, t) => (!s.seats?.[t.id] ? { id: "none", text: "No iPad yet: autopilot" } : s.seats[t.id].practising ? { id: "practising", text: "Practising" } : { id: "ready", text: "iPad ready" })
+const freeSeat = (t) => el("button", { class: "btn small-btn", "data-free-seat": t.id, onclick: () => act("/api/host/seat", { team: t.id }, `${t.name}: the seat is free`) }, "Free seat")
+
 const clearRace = async () => (await confirmDialog("Clear the race? Its result is discarded, the grid is released and play reopens with no timer.", "Clear the race")) && act("/api/host/unrace", {}, "Race cleared: play is open")
 
 /**
@@ -165,9 +170,9 @@ function renderRace() {
       if (await confirmDialog(ask, WORDS.runRace)) act("/api/host/race", {}, "Five red lights…")
     }
     return panel("wide race-panel", el("h2", {}, "Race"),
-      el("p", { class: "muted small" }, !rows.length ? "The race needs at least one team. Teams add themselves on the table iPads." : `Start it whenever the room is ready, with or without a timer. Teams enter from their hub when they have done as many tables as they can; one member of each team drives, on the hub's iPad or a phone. ${computerCount(rows.length)} computer cars fill the grid to ${rows.length + computerCount(rows.length)}: they race on autopilot and score nothing.`),
+      el("p", { class: "muted small" }, !rows.length ? "The race needs at least one team. Teams add themselves on the table iPads." : `Start it whenever the room is ready, with or without a timer. Teams enter from their hub when they have done as many tables as they can; each team drives from one iPad (or a phone): the Projector shows the code to scan, and the iPad column shows who is ready. ${computerCount(rows.length)} computer cars fill the grid to ${rows.length + computerCount(rows.length)}: they race on autopilot and score nothing.`),
       rows.length ? el("div", { class: "table-scroll" }, el("table", { class: "grid race-grid", id: "raceGrid" },
-        el("thead", {}, el("tr", {}, ["Grid", "Team", "Car", "Entered", "Driver", ""].map((h) => el("th", {}, h)))),
+        el("thead", {}, el("tr", {}, ["Grid", "Team", "Car", "Entered", "iPad", ""].map((h) => el("th", {}, h)))),
         el("tbody", {}, rows.map((row) => {
           const t = row.team
           const seat = Boolean(s.seats?.[t.id])
@@ -176,14 +181,21 @@ function renderRace() {
             el("td", { class: "team-cell" }, el("i", { class: "swatch", style: `background:${t.color}` }), el("b", {}, t.name)),
             el("td", { class: "car-cell" }, carIcon({ color: t.color, mark: carMark(t), width: 52 }), miniBars(carFor(t, s.settings.budget, s.settings.stations).values)),
             el("td", { class: t.entered ? "on-grid" : "muted" }, t.entered ? WORDS.onGrid : "Not yet: starts with the car it has"),
-            el("td", { class: seat ? "on-grid" : "muted" }, seat ? "Driver ready" : "Autopilot"),
-            el("td", { class: "team-admin-actions" }, seat ? button("Free seat", () => act("/api/host/seat", { team: t.id }, `${t.name}: the seat is free`), { small: true }) : null))
+            el("td", { class: seat ? "on-grid" : "muted", "data-seat": seatWord(s, t).id }, el("i", { class: "seat-dot" }), seatWord(s, t).text),
+            el("td", { class: "team-admin-actions" }, seat ? freeSeat(t) : null))
         })))) : null,
       el("div", { class: "row" }, el("button", { class: "btn primary", id: "hostRunRace", disabled: !rows.length, onclick: go }, WORDS.runRace),
-        el("span", { class: "small muted" }, `Drivers: ${location.host}/drive.html`)))
+        el("span", { class: "small muted" }, "A team with no iPad in the seat at the start races on autopilot; an iPad can still take the wheel after the start.")))
   }
   if (phase === "race") return panel("wide race-panel", el("h2", {}, "Race · on now"),
-    el("p", { class: "muted small", id: "raceOn" }, "Five red lights, then three laps. The projector shows every car live; the race classifies itself when the cars finish. Show readouts appears here then."),
+    el("p", { class: "muted small", id: "raceOn" }, "A grid walk, five red lights, then three laps. The projector shows every car live; the race classifies itself when the cars finish. Show readouts appears here then."),
+    el("div", { class: "table-scroll" }, el("table", { class: "grid race-grid", id: "raceSeats" },
+      el("thead", {}, el("tr", {}, ["Team", "iPad", ""].map((h) => el("th", {}, h)))),
+      el("tbody", {}, s.race.grid.filter((g) => !g.npc).map((g) => el("tr", { "data-team": g.id },
+        el("td", { class: "team-cell" }, el("i", { class: "swatch", style: `background:${g.color}` }), el("b", {}, g.name)),
+        el("td", { class: s.seats?.[g.id] ? "on-grid" : "muted", "data-seat": s.seats?.[g.id] ? "ready" : "none" }, el("i", { class: "seat-dot" }), s.seats?.[g.id] ? "An iPad has the seat" : "Autopilot: no iPad"),
+        el("td", { class: "team-admin-actions" }, s.seats?.[g.id] ? freeSeat(g) : null)))))),
+    el("p", { class: "muted small" }, "An iPad that has died or left? Free its seat: the autopilot has the car at once, and a replacement iPad takes the wheel from the code on the Projector or from its team hub."),
     el("div", { class: "row" }, el("button", { class: "btn danger", id: "clearRace", onclick: clearRace }, "Clear the race")))
   const result = s.race.result
   return panel("wide race-panel", el("h2", {}, phase === "readout" ? "Race · readouts on the projector" : "Race · finished"),
@@ -333,6 +345,34 @@ function renderLink() {
       : el("p", { class: "small muted", id: "linkFixed" }, `The address ${link.host} is set by ${link.source} on this computer.`))
 }
 
+/**
+ * Where the room opens this game. iPads and phones cannot run it: they open this computer's
+ * address, so this panel says what that address is, where it came from, what to do when there is
+ * none (the game was started for this computer only), and lets the organiser set it.
+ */
+function renderRoom() {
+  const room = roomOf(state)
+  const problem = roomProblem(room)
+  const reach = state.reach || {}
+  const input = el("input", { type: "text", id: "roomAddressInput", inputmode: "url", maxlength: 200, placeholder: "http://192.168.1.20:8080", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", "aria-label": "The address the room opens", value: reach.fixed ? "" : reach.set || "" })
+  const set = (address, done) => act("/api/host/room", { address }, done)
+  const save = () => (input.value.trim() ? set(input.value, "The room's address is set") : toast("Type the address first"))
+  input.addEventListener("keydown", (e) => e.key === "Enter" && save())
+  const source = { main: "The main host this computer is linked to: the race is run there, so that is where iPads drive.", set: reach.fixed ? "Set by ROOM_ADDRESS on this computer." : "The address you set below.", page: "The address this page was opened at.", network: "This computer's address on the room's network." }[room.source]
+  return el("div", { class: "panel wide room-panel", id: "roomPanel", "data-open": String(room.open), "data-source": room.source },
+    el("h2", {}, "iPads and the room"),
+    problem ? el("div", { class: "room-closed", id: "roomClosed" }, el("b", {}, problem.line), el("p", {}, problem.help))
+      : el("div", { class: "room-now" }, qrImage(`${room.url}/`, "QR code: the game's address for the room"),
+        el("div", {}, el("p", { class: "small muted" }, "iPads, phones and other laptops open"), el("p", { class: "room-address", id: "roomAddress" }, room.url),
+          el("p", { class: "small muted", id: "roomSource" }, source, reach.mode === "room" ? " The game is open to the room: anyone on the same network can open its pages while it runs. Everything on this page still needs the host PIN." : ""))),
+    room.others.length ? el("div", { class: "room-others", id: "roomOthers" },
+      el("p", { class: "small muted" }, "This computer has other addresses. If an iPad on the room's Wi-Fi cannot open the one above (a VPN or a second network may have claimed it), use another:"),
+      room.others.map((u) => el("div", {}, el("b", {}, u), el("button", { class: "btn small-btn", "data-use-address": u, onclick: () => set(u, "The room's address is set") }, "Use this one")))) : null,
+    mainHostOf(state) || reach.fixed ? null : el("div", { class: "row" }, input, el("button", { class: "btn small-btn", id: "roomAddressSave", onclick: save }, reach.set ? "Change" : "Set the address"),
+      reach.set ? el("button", { class: "btn small-btn", id: "roomAddressClear", onclick: () => set("", "Back to this computer's own address") }, "Clear") : null),
+    mainHostOf(state) ? null : el("p", { class: "small muted" }, "Set the address yourself when the venue gave this computer a name, or the game is reached through a tunnel. An iPad cannot open localhost: on an iPad that means the iPad."))
+}
+
 function renderLinks() {
   return panel("", el("h2", {}, "Table iPads"),
     el("div", { style: "display:grid;gap:6px" }, C.STATIONS.filter((s) => state.settings.stations.includes(s.id)).map((s) => el("a", { href: `/station.html?station=${s.id}`, target: "_blank" }, `${s.name}: ${location.origin}/station.html?station=${s.id}`))))
@@ -345,7 +385,7 @@ function toolbar() {
     el("span", { class: "muted small" }, `${state.teams.length} team${state.teams.length === 1 ? "" : "s"}`))
 }
 
-const CONTROL_SLOTS = ["toolbarSlot", "linkSlot", "timerSlot", "raceSlot", "progressSlot", "teamsSlot", "budgetSlot", "linksSlot"]
+const CONTROL_SLOTS = ["toolbarSlot", "linkSlot", "roomSlot", "timerSlot", "raceSlot", "progressSlot", "teamsSlot", "budgetSlot", "linksSlot"]
 /** On a linked computer these are run from the main host: their panels are not shown here. */
 const MAIN_HOST_SLOTS = ["timerSlot", "raceSlot", "teamsSlot", "budgetSlot"]
 
@@ -361,10 +401,11 @@ function renderControl(force) {
   const words = linkWords(s.link)
   slot("toolbarSlot", [s.teams.length, linked], toolbar)
   slot("linkSlot", [Boolean(s.link), s.link?.host, s.link?.editable, s.link?.problem, words?.tone, words?.text, words?.more], () => (s.link ? renderLink() : null))
+  slot("roomSlot", [roomOf(s), s.reach?.set, s.reach?.fixed, s.reach?.mode, linked], renderRoom)
   for (const id of MAIN_HOST_SLOTS) document.getElementById(id).classList.toggle("hidden", linked)
   if (!linked) {
     slot("timerSlot", [phaseOf(s)], renderTimer)
-    slot("raceSlot", [phaseOf(s), s.race?.startsAt, s.race ? null : standings(s).map((row) => [row.team.id, row.team.name, row.position, row.seconds, row.done, Boolean(row.team.entered), Boolean(s.seats?.[row.team.id]), Object.values(row.tables).map((t) => t.upgrade?.id)])], renderRace)
+    slot("raceSlot", [phaseOf(s), s.race?.startsAt, s.race ? (s.race.result ? null : s.race.grid.map((g) => Boolean(s.seats?.[g.id]))) : standings(s).map((row) => [row.team.id, row.team.name, row.position, row.seconds, row.done, Boolean(row.team.entered), seatWord(s, row.team).id, Object.values(row.tables).map((t) => t.upgrade?.id)])], renderRace)
     slot("teamsSlot", [teamNames, Boolean(s.race)], renderTeams)
     slot("budgetSlot", [s.settings.budget, budgetFixed(s)], renderBudget)
   }

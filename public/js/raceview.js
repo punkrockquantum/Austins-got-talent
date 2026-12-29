@@ -12,7 +12,8 @@ import { standings } from "/js/model.js"
 import { carFor } from "/js/car.js"
 import { miniBars } from "/js/carview.js"
 import { RACE_LAPS, ASLEEP_S } from "/js/race/physics.js"
-import { runningOrder, LIGHTS } from "/js/race/raceday.js"
+import { runningOrder, gridWalkAt, LIGHTS } from "/js/race/raceday.js"
+import { roomOf, typedAddress, roomProblem } from "/js/reach.js"
 import { RACE_POINT_MULT, teamsOnly, computerCount, GRID_SIZE } from "/js/results.js"
 import { raceFeed } from "/js/race/net.js"
 import { createField, setGrid, nextLine, placeField } from "/js/race/field.js"
@@ -220,18 +221,37 @@ function runRacePanel() {
       el("span", { class: "small muted" }, "The race password is the host PIN. The race can start at any time, with or without a timer.")))
 }
 
-/** Who is on the grid: every team in ladder order with its car, whether it has entered and whether it has a driver, and where drivers go. */
+/** A car's seat, as the room sees it: no iPad yet, an iPad ready, or its driver practising. */
+const seatState = (team) => {
+  const seat = state.seats?.[team.id]
+  return !seat ? { id: "none", text: "No iPad yet" } : seat.practising ? { id: "practising", text: "Practising" } : { id: "ready", text: "iPad ready" }
+}
+
+/**
+ * The race lobby: one large QR code and a short address for the teams' iPads, and every team in
+ * ladder order with its car, whether it has entered and whether its iPad is in the seat, so the
+ * host can see when the room is ready.
+ */
 function updateGrid(rows) {
-  patchSlot(document.getElementById("gridSlot"), JSON.stringify([mainHostOf(state), rows.map((r) => [r.team.id, r.position, Boolean(r.team.entered), Boolean(state.seats?.[r.team.id]), r.seconds, Object.values(r.tables).map((t) => [t.state, t.fit, t.upgrade?.id])])]), () => [
-    el("div", { class: "grid-chips", id: "gridChips" }, rows.map((r) => {
-      const seat = Boolean(state.seats?.[r.team.id])
-      return el("div", { class: `grid-chip${r.team.entered ? " entered" : ""}`, "data-team": r.team.id, style: `--c:${r.team.color}` },
+  const room = roomOf(state)
+  const problem = roomProblem(room)
+  const seats = rows.map((r) => seatState(r.team))
+  const ready = seats.filter((x) => x.id !== "none").length
+  patchSlot(document.getElementById("gridSlot"), JSON.stringify([room, rows.map((r, i) => [r.team.id, r.position, Boolean(r.team.entered), seats[i].id, r.seconds, Object.values(r.tables).map((t) => [t.state, t.fit, t.upgrade?.id])])]), () => [
+    el("div", { class: "race-lobby", id: "raceLobby", "data-open": String(room.open) },
+      problem ? el("div", { class: "lobby-closed", id: "roomClosed", role: "status" }, el("b", {}, problem.line), el("span", {}, problem.help))
+        : [qrImage(`${room.url}/drive`, "QR code: join the race as your team's driver"),
+          el("div", { class: "lobby-words" },
+            el("h3", {}, "Drive: one iPad per team"),
+            el("p", { class: "lobby-address", id: "driveAddress" }, "Scan the code, or type ", el("b", {}, typedAddress(room, "drive"))),
+            el("p", { class: "lobby-how" }, "Then tap your team: that iPad has the car. Already on your team hub? Tap Drive there."),
+            room.source === "network" && room.others.length ? el("p", { class: "small muted", id: "lobbyOthers" }, "This computer has more than one network address. If that one does not open, Host controls lists the others.") : null,
+            el("p", { class: "lobby-count", id: "lobbyCount" }, el("b", {}, `${ready} of ${rows.length}`), ` team${rows.length === 1 ? "" : "s"} with an iPad in the seat`))]),
+    el("div", { class: "grid-chips", id: "gridChips" }, rows.map((r, i) => {
+      return el("div", { class: `grid-chip${r.team.entered ? " entered" : ""}`, "data-team": r.team.id, "data-seat": seats[i].id, style: `--c:${r.team.color}` },
         el("b", {}, carIcon({ color: r.team.color, mark: carMark(r.team), width: 44 }), `P${r.position} ${r.team.name}`), miniBars(carFor(r.team, state.settings.budget, state.settings.stations).values),
-        el("span", {}, r.team.entered ? (seat ? "On the grid · driver ready" : "On the grid · no driver yet") : seat ? "Driver ready · not entered yet" : "Still at the tables"))
+        el("span", {}, el("i", { class: "seat-dot" }), `${seats[i].text} · ${r.team.entered ? "on the grid" : "still at the tables"}`))
     }), el("div", { class: "grid-chip computer", id: "computerNote" }, el("b", {}, `+ ${computerCount(rows.length)} computer cars`), el("span", {}, `They fill the grid to ${Math.max(GRID_SIZE, rows.length + computerCount(rows.length))} and race on autopilot, behind the top three teams`))),
-    el("div", { class: "drive-phone" },
-      qrImage(`${mainHostOf(state) || location.origin}/drive.html`, "QR code: the driver's page"),
-      el("p", { class: "drive-address", id: "driveAddress" }, "Drivers, one per team: scan this with a phone, or open ", el("b", {}, `${hostLabel(mainHostOf(state)) || location.host}/drive.html`), ", and tap your team. Or tap Drive on your team hub.")),
   ])
 }
 
@@ -293,7 +313,9 @@ function startLive() {
   const lights = el("div", { class: "lights big", id: "startLights" }, Array.from({ length: LIGHTS }, () => el("i", {})))
   const towerNode = el("div", { class: "tower", id: "timingTower" })
   const lapLabel = el("div", { class: "race-lap", id: "raceLap" }, "Formation")
-  const trackPanel = el("div", { class: "panel track-panel", id: "trackPanel" }, lapLabel, lights)
+  /* The grid walk: before the lights, each team's car in turn, by name and in its colour. */
+  const walk = el("div", { class: "grid-walk hidden", id: "gridWalk", role: "status" }, el("span", { class: "walk-pos" }), el("span", { class: "walk-car" }), el("b", { class: "walk-name" }), el("small", {}))
+  const trackPanel = el("div", { class: "panel track-panel", id: "trackPanel" }, lapLabel, lights, walk)
   const renderer = mapModule.create(trackPanel, { grid: race.grid })
   const field = createField()
   setGrid(field, `race:${race.startsAt}:${race.grid.length}`, race.grid, "")
@@ -306,8 +328,27 @@ function startLive() {
   sub.dataset.phase = "race"
   sub.textContent = `The ${C.FINALE.race}: ${RACE_LAPS} laps, in the cars the teams built.`
   viewKey = ""
-  live = { startsAt: race.startsAt, renderer, field, lamps: [...lights.children], lights, tower: createTower(towerNode, race.grid), lapLabel, lit: -1, go: null, out: null, towerAt: 0, lastFrame: performance.now(), frame: 0, broken: false }
+  live = { startsAt: race.startsAt, renderer, field, lamps: [...lights.children], lights, tower: createTower(towerNode, race.grid), lapLabel, walk, walkers: race.grid.filter((g) => !g.npc), walking: -2, lit: -1, go: null, out: null, towerAt: 0, lastFrame: performance.now(), frame: 0, broken: false }
   live.frame = requestAnimationFrame(liveFrame)
+}
+
+/** Light one car's row in the tower (or none). */
+function spotRow(id) {
+  for (const row of document.querySelectorAll("#timingTower [data-team]")) row.classList.toggle("spot", row.dataset.team === id)
+}
+
+/** The grid walk's caption for one team's car (or none), and its row in the tower. */
+function showWalk(g) {
+  const [pos, car, name, seat] = live.walk.children
+  live.walk.classList.toggle("hidden", !g)
+  spotRow(g?.id || "")
+  if (!g) return
+  live.walk.style.setProperty("--c", g.color)
+  live.walk.dataset.team = g.id
+  setText(pos, `P${g.slot}`)
+  car.replaceChildren(carIcon({ color: g.color, mark: carMark(g), width: 120 }))
+  setText(name, g.name)
+  setText(seat, state.seats?.[g.id] ? "Driver at the wheel" : "On autopilot")
 }
 
 function stopLive() {
@@ -342,6 +383,12 @@ function liveFrame(stamp) {
       live.out = out
       live.lights.classList.toggle("hidden", out)
     }
+    /* The grid walk: one team at a time, its car ringed on the circuit and its row lit in the tower. */
+    const walking = gridWalkAt(t, live.walkers.length)
+    if (walking !== live.walking) {
+      live.walking = walking
+      showWalk(walking < 0 ? null : live.walkers[walking])
+    }
     /* A car on autopilot is where its own run puts it across the road: worked out one car a frame. */
     nextLine(live.field, null)
     placeField(live.field, t, now, feed.snap, frameS, null, false)
@@ -349,6 +396,7 @@ function liveFrame(stamp) {
     scene.frameS = frameS
     scene.t = t
     scene.cars = live.field.cars
+    scene.spot = walking < 0 ? "" : live.walkers[walking].id
     if (!live.broken) {
       try {
         live.renderer.draw(scene)
@@ -363,9 +411,10 @@ function liveFrame(stamp) {
       live.towerAt = stamp
       const order = runningOrder(live.field.cars)
       const leader = order[0]
-      setText(live.lapLabel, t < 0 ? "Lights…" : leader.f !== null ? "Chequered flag" : `Lap ${leader.lap} / ${RACE_LAPS}`)
+      setText(live.lapLabel, walking >= 0 ? "Grid walk" : t < 0 ? "Lights…" : leader.f !== null ? "Chequered flag" : `Lap ${leader.lap} / ${RACE_LAPS}`)
       setText(lapBox, t < 0 ? "GRID" : `LAP ${leader.lap}/${RACE_LAPS}`)
       live.tower.update(order)
+      if (walking >= 0) spotRow(live.walkers[walking].id)
     }
   } catch (err) {
     console.error("[podium] live race frame", err)

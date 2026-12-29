@@ -17,7 +17,7 @@ export function router(game) {
    */
   let sent = { id: "", version: 0, json: "" }
   const stateText = () => {
-    if (sent.id !== game.state.id || sent.version !== game.state.version) sent = { id: game.state.id, version: game.state.version, json: JSON.stringify({ ...game.state, sync: undefined, link: game.linkInfo() }) }
+    if (sent.id !== game.state.id || sent.version !== game.state.version) sent = { id: game.state.id, version: game.state.version, json: JSON.stringify({ ...game.state, sync: undefined, room: undefined, link: game.linkInfo(), reach: game.reachInfo() }) }
     return `${sent.json.slice(0, -1)},"now":${Date.now()}}`
   }
   const sendState = (res) => sendText(res, 200, stateText())
@@ -145,12 +145,12 @@ export function router(game) {
       game.clearPinFailures(req)
       return game.startRace(res, "race screen")
     },
-    /** The host frees a car's driving seat before the start (a phone that died, a driver who left). */
+    /** The host frees a car's driving seat (an iPad that died, a driver who left), before the race or during it: the autopilot has the car until another device takes the seat. */
     "POST /api/host/seat": (req, res, { body }) => {
       if (game.requireHost(req, res)) return
       const t = game.team(body?.team)
       if (!t) return send(res, 404, { error: "No such team" })
-      if (game.state.race && Date.now() >= game.state.race.startsAt) return send(res, 409, { error: "The race has started: the seats are fixed" })
+      if (game.state.race?.result) return send(res, 409, { error: "The race is over" })
       if (game.state.seats[t.id]) {
         delete game.state.seats[t.id]
         game.bump()
@@ -206,9 +206,10 @@ export function router(game) {
     },
     "POST /api/sync": (req, res, { body }) => game.syncFrom(req, res, body),
     "POST /api/host/link": (req, res, { body }) => game.setMainHost(req, res, body),
+    "POST /api/host/room": (req, res, { body }) => game.setRoomAddress(req, res, body),
     "POST /api/host/reset": (req, res) => {
       if (game.requireHost(req, res)) return
-      game.state = { ...blankState(), sync: { ...blankSync(), host: game.state.sync.host } }
+      game.state = { ...blankState(), room: game.state.room, sync: { ...blankSync(), host: game.state.sync.host } }
       game.heard.clear()
       game.forgetLimits()
       game.bump()
@@ -282,6 +283,7 @@ export function router(game) {
     try {
       if (url.pathname.startsWith("/api/")) {
         game.tick()
+        game.reachTick()
         const key = `${req.method} ${url.pathname}`
         /* The polls every screen sends: answered first, before anything is read or worked out. */
         if (key === "GET /api/state" || key === "GET /api/race/live") return routes[key](req, res, { query })

@@ -7,15 +7,52 @@
 import { createServer } from "node:http"
 import { spawn } from "node:child_process"
 import { networkInterfaces } from "node:os"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { STATIONS } from "../public/js/catalog.js"
 import { proxySummary } from "./http.mjs"
 import { mainHostFrom } from "./state.mjs"
-import { ROOT, bindAddress, hostFromEnv, lanAddresses } from "./node.mjs"
+import { ROOT, bindAddress, hostFromEnv, roomAddresses } from "./node.mjs"
 
-export function launch({ createApp, resolvePins, pinSummary }) {
+/**
+ * Who the game is for, when a launcher asks (PODIUM_ASK) and there is someone to answer: this
+ * computer only, or the room. One plain question, because the address a game listens on cannot
+ * change while it runs. Enter repeats the last answer, which is kept beside the saved game.
+ */
+async function askRoom(dataDir) {
+  const file = join(dataDir, "room-mode.txt")
+  let last = ""
+  try {
+    last = readFileSync(file, "utf8").trim()
+  } catch {}
+  const usual = last === "room" ? "2" : "1"
+  const { createInterface } = await import("node:readline/promises")
+  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  console.log("")
+  console.log("Who is playing?")
+  console.log("  1  This computer only.")
+  console.log("  2  The room: iPads, phones and other laptops on the same Wi-Fi open this game.")
+  console.log("     Anyone on that network can then open its pages while this window is open;")
+  console.log("     the host's controls still need the host PIN. The first time, this computer")
+  console.log("     may ask whether to allow incoming connections: allow them.")
+  let answer = ""
+  try {
+    answer = (await rl.question(`Type 1 or 2, then Enter [${usual}]: `)).trim()
+  } catch {}
+  rl.close()
+  const room = (answer || usual).startsWith("2")
+  try {
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(file, room ? "room\n" : "local\n")
+  } catch {}
+  return room
+}
+
+export async function launch({ createApp, resolvePins, pinSummary }) {
+  const dataDir = process.env.DATA_DIR || join(ROOT, "data")
+  const asked = Boolean(process.env.PODIUM_ASK) && !process.argv.includes("--lan") && !hostFromEnv() && Boolean(process.stdin.isTTY) ? await askRoom(dataDir) : false
+  if (asked) process.argv.push("--lan")
   const lan = process.argv.includes("--lan")
   const port = Number(process.env.PORT) || 8080
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -36,7 +73,10 @@ export function launch({ createApp, resolvePins, pinSummary }) {
   const configured = mainHostFrom({ file: existsSync(hostFile) ? readFileSync(hostFile, "utf8") : "" })
   /* A container on a cloud host (HOST is set) is a main host, like the hosted game: it never links to another. */
   const linkable = !hostFromEnv()
-  const app = createApp({ dataDir: process.env.DATA_DIR || join(ROOT, "data"), mainHost: linkable ? configured : undefined })
+  /* How the room reaches a laptop's game: its addresses on the networks it has joined, read when asked for. A container is reached at its own address. */
+  const addresses = () => roomAddresses(networkInterfaces)
+  const reach = linkable ? { room: lan, port, addresses: () => addresses().map((a) => a.address), fixed: process.env.ROOM_ADDRESS || "" } : undefined
+  const app = createApp({ dataDir, mainHost: linkable ? configured : undefined, reach })
   const server = createServer(app.handle)
   server.on("error", async (err) => {
     if (err.code === "EADDRINUSE") {
@@ -77,15 +117,17 @@ export function launch({ createApp, resolvePins, pinSummary }) {
     console.log(`[podium] Projector    ${base}/race.html`)
     for (const station of STATIONS) console.log(`[podium] ${station.name.padEnd(28)} ${base}/station.html?station=${station.id}`)
     if (lan) {
-      const ips = lanAddresses(networkInterfaces)
-      if (!ips.length) {
-        console.error(`[podium] No LAN address found (Wi-Fi off, VPN, or this computer blocked the interface list). iPads cannot join.`)
-        console.error(`[podium] On this computer, use the localhost links above. For the room, join Wi-Fi and run npm run start:lan again.`)
+      const found = addresses()
+      if (!found.length) {
+        console.error(`[podium] Open to the room, but this computer has no network address (Wi-Fi off, or the adapter list is blocked). iPads cannot join yet.`)
+        console.error(`[podium] Join the room's Wi-Fi: the address appears on the Projector and in Host controls by itself, with no restart.`)
       } else {
-        for (const ip of ips) console.log(`[podium] iPads        http://${ip}:${port}/`)
+        found.forEach((a, i) => console.log(`[podium] ${i === 0 ? "iPads       " : "  or        "} http://${a.address}:${port}/${a.virtual ? `   (${a.name}: a VPN or virtual adapter, unlikely to be the room's network)` : i === 0 ? "" : `   (${a.name})`}`))
+        console.log(`[podium] Open to the room: anyone on the same network can open these pages; host actions need the host PIN. The Projector shows the address as a QR code.`)
+        console.log(`[podium] If iPads cannot open it: allow incoming connections for Node when this computer asks, switch a VPN off, and check the iPads are on the same Wi-Fi (not a guest network that isolates devices).`)
       }
     } else {
-      console.log(`[podium] Localhost only. For iPads on the same Wi-Fi, stop this and run: npm run start:lan`)
+      console.log(`[podium] This computer only: iPads cannot join. For the room, stop this and ${process.env.PODIUM_ASK ? "start it again, answering 2" : "run: npm run start:lan"}`)
     }
     if (hostFromEnv()) console.log(`[podium] Listening on ${bind}:${port} (HOST from the environment: a cloud host or container).`)
     console.log(`[podium] Failed PINs are counted per visitor address: ${proxySummary()}.`)

@@ -48,6 +48,8 @@ export function newScene() {
     /** This browser's own physics car while it is driving it, and the pit wall's braking cue for it. */
     own: null,
     cue: null,
+    /** The id of the car the grid walk is at, before the lights ("" when it is at none). */
+    spot: "",
     /** Tyre marks, sparks, shake and flash (effects.js), or null on a page with no car of its own. */
     fx: null,
     /** Keep motion calm (prefers-reduced-motion), and thumb pads cover the bottom of the screen. */

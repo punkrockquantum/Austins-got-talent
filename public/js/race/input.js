@@ -110,6 +110,8 @@ export function createInput({ view, steer, knob, pedals, go, brake }) {
   window.addEventListener("keyup", (e) => keysDown.delete(e.code))
   /* While driving nothing may scroll, zoom, select or open a menu under the driver's thumb. */
   for (const type of ["touchmove", "gesturestart", "contextmenu", "selectstart", "dblclick"]) view.addEventListener(type, (e) => e.preventDefault(), { passive: false })
+  /* A touch that starts on the view is the driver's: it never becomes a back-swipe, a zoom or a scroll. Buttons keep their tap. */
+  view.addEventListener("touchstart", (e) => { if (!e.target.closest?.("button, a")) e.preventDefault() }, { passive: false })
 
   return {
     read,
