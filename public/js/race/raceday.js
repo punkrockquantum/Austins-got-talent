@@ -25,8 +25,10 @@ export const LIGHTS = 5
 /** Before the lights the projector walks the grid: this long at each team's car, so the room knows which car is whose. */
 export const GRID_WALK_MS = 1200
 export const GRID_WALK_TEAMS = 10
-/** From the host's "Start race" to lights out: the grid walk past each team's car, then START_LEAD_MS. */
-export const startLeadMs = (teams) => START_LEAD_MS + GRID_WALK_MS * Math.max(0, Math.min(GRID_WALK_TEAMS, Math.floor(teams) || 0))
+/** Before the walk, the projector's 3D view flies over the circuit for this long (the flat view shows the whole circuit as it always does). */
+export const FLYOVER_MS = 5000
+/** From the host's "Start race" to lights out: the flyover, the grid walk past each team's car, then START_LEAD_MS. */
+export const startLeadMs = (teams) => FLYOVER_MS + START_LEAD_MS + GRID_WALK_MS * Math.max(0, Math.min(GRID_WALK_TEAMS, Math.floor(teams) || 0))
 /**
  * Whose car the grid walk is at, `t` seconds after lights out (negative before them): the index of
  * the team in grid order, or -1 when the walk is over (or has not begun). `teams` is how many

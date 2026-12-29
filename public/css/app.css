@@ -1122,3 +1122,21 @@ svg.cota .car-smoke { animation: car-smoke 0.5s ease-in-out infinite alternate; 
 @media (orientation: portrait) { body.touch-drive .turn-hint { display: block; animation: hint-away 9s forwards; } }
 @keyframes hint-away { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .team-button[data-seat="taken"] { opacity: 0.72; }
+
+/* The race in three dimensions (picture.js): a canvas under the instruments on the driver's page; on the projector, over the circuit map, which stays small in a corner so the room can always find every team. */
+canvas.world3d { display: none; }
+.drive-view canvas.world3d { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drive-view.three canvas.world3d { display: block; }
+.drive-view.three #road { visibility: hidden; }
+.view-switch { position: absolute; left: 12px; top: calc(146px + env(safe-area-inset-top, 0px)); background: rgba(8, 10, 14, 0.85); }
+.picture-note { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(8, 10, 14, 0.8); font-size: 14px; font-weight: 700; color: #e5e7eb; z-index: 2; pointer-events: none; white-space: nowrap; }
+.stage3d { display: none; position: relative; }
+.track-panel.three .stage3d { display: block; }
+.stage3d canvas.world3d { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); background: #0b0d12; }
+.track-panel.three svg.cota { position: absolute; right: 16px; bottom: 16px; width: 27%; background: rgba(8, 10, 14, 0.78); border: 1px solid rgba(255, 255, 255, 0.16); }
+.track-panel.three svg.cota .car-labels, .track-panel.three svg.cota > text { display: none; }
+.shot-caption { position: absolute; left: 22px; bottom: 22px; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; border-radius: 10px; background: rgba(8, 10, 14, 0.82); font-size: 24px; z-index: 1; }
+.shot-caption i { width: 10px; height: 34px; border-radius: 3px; }
+.shot-caption span { color: var(--muted); font-size: 18px; font-weight: 700; }
+.picture-choice { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.picture-choice select { min-height: 40px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: inherit; font: inherit; }

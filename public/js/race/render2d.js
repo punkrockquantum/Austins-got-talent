@@ -279,11 +279,17 @@ export function create({ road, mini }) {
         g.strokeRect(0, 0, w, h)
       }
     }
+    map(scene)
+  }
+
+  /** The corner map alone, a few times a second: what is drawn of the flat view while the 3D view has the road. */
+  function map(scene) {
+    const now = scene.now
     if (now - mapAt >= MAP_MS || now < mapAt) {
       mapAt = now
       drawMap(scene)
     }
   }
 
-  return { kind, draw, dispose() {} }
+  return { kind, draw, map, dispose() {} }
 }

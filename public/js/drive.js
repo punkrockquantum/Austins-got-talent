@@ -30,6 +30,7 @@ import { createEffects, feel, fade, clearMarks } from "/js/race/effects.js"
 import { createInput } from "/js/race/input.js"
 import { createHud } from "/js/race/hud.js"
 import { loadRenderer, newScene } from "/js/race/renderer.js"
+import { createPicture, pictureMenu } from "/js/race/picture.js"
 import { el, post, watchState, gameClock, installErrorLogging, instructionsButton, patchSlot, setText, qrImage, WORDS, mainHostOf, mainHostUp, hostLabel } from "/js/ui.js"
 
 installErrorLogging("driver")
@@ -37,8 +38,8 @@ installErrorLogging("driver")
 const params = new URLSearchParams(location.search)
 const app = document.getElementById("app")
 const view = document.getElementById("driveView")
-const nodes = Object.fromEntries(["hudPos", "hudOf", "hudLap", "hudGap", "hudSpeed", "lights", "cue", "cueWord", "cueSub", "cueBar", "driveNote", "driveExit", "takeWheel", "padSteer", "padKnob", "padPedals", "padGo", "padBrake"].map((id) => [id, document.getElementById(id)]))
-document.getElementById("tools").replaceChildren(instructionsButton("driver"))
+const nodes = Object.fromEntries(["hudPos", "hudOf", "hudLap", "hudGap", "hudSpeed", "lights", "cue", "cueWord", "cueSub", "cueBar", "driveNote", "driveExit", "takeWheel", "viewSwitch", "padSteer", "padKnob", "padPedals", "padGo", "padBrake"].map((id) => [id, document.getElementById(id)]))
+document.getElementById("tools").replaceChildren(pictureMenu(() => picture), instructionsButton("driver"))
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -116,7 +117,30 @@ let wanted = false
 /** How many times the picture has failed: after a few it is left off, and the instruments carry on alone. */
 let failures = 0
 const FAILURES_MAX = 3
+/**
+ * The 3D view, on top of the flat one, for a device that can draw it (picture.js). One tap on the
+ * driving view swaps between the two, and the choice stays on this device.
+ */
+const picture = createPicture({
+  view: "driver", host: view, calm, touch: () => input.touch,
+  changed(p) {
+    nodes.viewSwitch.classList.toggle("hidden", !p.available)
+    setText(nodes.viewSwitch, p.choice === "2d" ? "3D view" : "2D view")
+    nodes.viewSwitch.title = p.why
+    const menu = document.getElementById("pictureChoice")
+    if (menu && menu.value !== p.choice) menu.value = p.choice
+  },
+})
+let lastThree = "auto"
+nodes.viewSwitch.addEventListener("click", () => {
+  if (picture.choice !== "2d") lastThree = picture.choice
+  picture.choose(picture.choice === "2d" ? lastThree : "2d")
+})
+nodes.viewSwitch.classList.toggle("hidden", !picture.available)
+setText(nodes.viewSwitch, picture.choice === "2d" ? "3D view" : "2D view")
+
 function wantRenderer() {
+  picture.start()
   if (wanted || failures >= FAILURES_MAX) return
   wanted = true
   loadRenderer("chase2d")
@@ -417,9 +441,11 @@ function show(t, own) {
   scene.own = own
   scene.cue = cue
   scene.touch = input.touch
+  const three = picture.draw(scene)
   if (renderer) {
     try {
-      renderer.draw(scene)
+      if (three) renderer.map(scene)
+      else renderer.draw(scene)
     } catch (err) {
       /* A picture that cannot be drawn never stops the car: the page goes on without it and asks for a fresh one. */
       console.error("[podium] the driving view stopped drawing", err)

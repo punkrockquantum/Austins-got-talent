@@ -18,7 +18,7 @@ import { serverSource } from "./helpers/sources.js"
 import { nodeRequest, respond } from "../cloud/adapter.mjs"
 import { durableStore, STATE_KEY } from "../cloud/store.mjs"
 import { createCloudGame, gameEnv } from "../cloud/game.mjs"
-import { timelineFor, teamsOnly, computerCars } from "../public/js/race/raceday.js"
+import { timelineFor, teamsOnly, computerCars, startLeadMs } from "../public/js/race/raceday.js"
 import { carSetup, createCar, step, perfect, RACE_M } from "../public/js/race/physics.js"
 import { pick } from "./routes.js"
 
@@ -288,7 +288,7 @@ test("a short autopilot race through the adapter: started with the PIN, read liv
   /* Every car's run is worked out during the lights, two a request. */
   for (let i = 0; i < 6; i++) await get(game, "/api/race/live")
   const move = (target, seconds) => { target.app.getState().race.startsAt -= Math.round(seconds * 1000) }
-  move(game, 8 + 45)
+  move(game, startLeadMs(3) / 1000 + 45)
   const mid = (await get(game, "/api/race/live")).json
   assert.ok(mid.cars.every((c) => c.m === "a" && c.d > 1500 && c.d < 2600 && c.f === null), "45 seconds in, every car is on its second lap, on autopilot")
   assert.ok(mid.cars[0].d > mid.cars[2].d && mid.cars[1].d > mid.cars[2].d, "and both cars with a finished table are ahead of the standard car")

@@ -12,13 +12,14 @@ import { standings } from "/js/model.js"
 import { carFor } from "/js/car.js"
 import { miniBars } from "/js/carview.js"
 import { RACE_LAPS, ASLEEP_S } from "/js/race/physics.js"
-import { runningOrder, gridWalkAt, LIGHTS } from "/js/race/raceday.js"
+import { runningOrder, gridWalkAt, LIGHTS, START_LEAD_MS } from "/js/race/raceday.js"
 import { roomOf, typedAddress, roomProblem } from "/js/reach.js"
 import { RACE_POINT_MULT, teamsOnly, computerCount, GRID_SIZE } from "/js/results.js"
 import { raceFeed } from "/js/race/net.js"
 import { createField, setGrid, nextLine, placeField } from "/js/race/field.js"
 import { createTower, TOWER_MS } from "/js/race/tower.js"
 import { loadRenderer, newScene } from "/js/race/renderer.js"
+import { createPicture, pictureMenu } from "/js/race/picture.js"
 import { carIcon, carMark } from "/js/f1car.js"
 import { phaseOf, phaseInfo, phaseRemainingMs, playOpen } from "/js/session.js"
 import { el, clock, post, watchState, gameClock, installErrorLogging, instructionsButton, button, confirmDialog, patchSlot, setText, qrImage, WORDS, mainHostOf, hostLabel } from "/js/ui.js"
@@ -36,7 +37,7 @@ const LEARNED = "learned"
 const TICKER_LINES = 5
 const teamParam = params.get("team")
 
-document.getElementById("tools").replaceChildren(instructionsButton("projector"), button(WORDS.returnHome, () => { location.href = "/" }, { small: true }))
+document.getElementById("tools").replaceChildren(pictureMenu(() => picture), instructionsButton("projector"), button(WORDS.returnHome, () => { location.href = "/" }, { small: true }))
 
 let state = null
 /** The network: the game's clock as this screen reads it, and the live race. */
@@ -292,7 +293,19 @@ function renderWaiting() {
  */
 let mapModule = null
 let mapWanted = false
+/**
+ * The race in three dimensions, where the projector's computer can draw it (picture.js). It is
+ * made once, as soon as there is a game, on a stage of its own that each race's panel takes in:
+ * by the time the host starts the race its shaders are compiled and its circuit is built.
+ */
+const stage = el("div", { class: "stage3d" })
+let picture = null
+const markStage = () => document.getElementById("trackPanel")?.classList.toggle("three", picture?.state === "ready")
 function wantMap() {
+  if (!picture) {
+    picture = createPicture({ view: "projector", host: stage, calm: scene.calm, changed: markStage })
+    picture.start()
+  }
   if (mapWanted) return
   mapWanted = true
   loadRenderer("map")
@@ -315,8 +328,13 @@ function startLive() {
   const lapLabel = el("div", { class: "race-lap", id: "raceLap" }, "Formation")
   /* The grid walk: before the lights, each team's car in turn, by name and in its colour. */
   const walk = el("div", { class: "grid-walk hidden", id: "gridWalk", role: "status" }, el("span", { class: "walk-pos" }), el("span", { class: "walk-car" }), el("b", { class: "walk-name" }), el("small", {}))
-  const trackPanel = el("div", { class: "panel track-panel", id: "trackPanel" }, lapLabel, lights, walk)
+  /* Who the broadcast's camera is on, while the 3D view is showing. */
+  const caption = el("div", { class: "shot-caption hidden", id: "shotCaption" }, el("i", {}), el("b", {}), el("span", {}))
+  const trackPanel = el("div", { class: "panel track-panel", id: "trackPanel" }, lapLabel, lights, walk, caption)
   const renderer = mapModule.create(trackPanel, { grid: race.grid })
+  /* The 3D view goes over the circuit map; the map stays, small, in the corner. */
+  trackPanel.prepend(stage)
+  picture.renderer?.restart()
   const field = createField()
   setGrid(field, `race:${race.startsAt}:${race.grid.length}`, race.grid, "")
   field.focus = null
@@ -328,8 +346,9 @@ function startLive() {
   sub.dataset.phase = "race"
   sub.textContent = `The ${C.FINALE.race}: ${RACE_LAPS} laps, in the cars the teams built.`
   viewKey = ""
-  live = { startsAt: race.startsAt, renderer, field, lamps: [...lights.children], lights, tower: createTower(towerNode, race.grid), lapLabel, walk, walkers: race.grid.filter((g) => !g.npc), walking: -2, lit: -1, go: null, out: null, towerAt: 0, lastFrame: performance.now(), frame: 0, broken: false }
+  live = { startsAt: race.startsAt, renderer, caption, captionKey: "", field, lamps: [...lights.children], lights, tower: createTower(towerNode, race.grid), lapLabel, walk, walkers: race.grid.filter((g) => !g.npc), walking: -2, lit: -1, go: null, out: null, towerAt: 0, lastFrame: performance.now(), frame: 0, broken: false }
   live.frame = requestAnimationFrame(liveFrame)
+  markStage()
 }
 
 /** Light one car's row in the tower (or none). */
@@ -349,6 +368,21 @@ function showWalk(g) {
   car.replaceChildren(carIcon({ color: g.color, mark: carMark(g), width: 120 }))
   setText(name, g.name)
   setText(seat, state.seats?.[g.id] ? "Driver at the wheel" : "On autopilot")
+}
+
+/** Name the car the camera is on: its place, its colour, its team. */
+function showCaption(id, order) {
+  const at = id ? order.findIndex((c) => c.id === id) : -1
+  const key = at < 0 ? "" : `${id}:${at}`
+  if (key === live.captionKey) return
+  live.captionKey = key
+  live.caption.classList.toggle("hidden", at < 0)
+  if (at < 0) return
+  const g = order[at].g
+  const [chip, name, place] = live.caption.children
+  chip.style.background = g.color
+  setText(name, g.name)
+  setText(place, `P${at + 1}${g.npc ? " · computer car" : ""}`)
 }
 
 function stopLive() {
@@ -397,6 +431,7 @@ function liveFrame(stamp) {
     scene.t = t
     scene.cars = live.field.cars
     scene.spot = walking < 0 ? "" : live.walkers[walking].id
+    const three = picture.draw(scene)
     if (!live.broken) {
       try {
         live.renderer.draw(scene)
@@ -411,10 +446,11 @@ function liveFrame(stamp) {
       live.towerAt = stamp
       const order = runningOrder(live.field.cars)
       const leader = order[0]
-      setText(live.lapLabel, walking >= 0 ? "Grid walk" : t < 0 ? "Lights…" : leader.f !== null ? "Chequered flag" : `Lap ${leader.lap} / ${RACE_LAPS}`)
+      setText(live.lapLabel, walking >= 0 ? "Grid walk" : t < -START_LEAD_MS / 1000 ? "Austin, Texas" : t < 0 ? "Lights…" : leader.f !== null ? "Chequered flag" : `Lap ${leader.lap} / ${RACE_LAPS}`)
       setText(lapBox, t < 0 ? "GRID" : `LAP ${leader.lap}/${RACE_LAPS}`)
       live.tower.update(order)
       if (walking >= 0) spotRow(live.walkers[walking].id)
+      showCaption(three && walking < 0 ? picture.renderer.stats.subject : "", order)
     }
   } catch (err) {
     console.error("[podium] live race frame", err)

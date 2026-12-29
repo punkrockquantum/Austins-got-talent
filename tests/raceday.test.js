@@ -15,7 +15,7 @@ import { roomAddresses } from "../server/node.mjs"
 import { cleanRoomAddress } from "../server/reach.mjs"
 import { createCloudGame } from "../cloud/game.mjs"
 import { roomAddress, roomProblem, typedAddress, isLoopback } from "../public/js/reach.js"
-import { startLeadMs, gridWalkAt, START_LEAD_MS, GRID_WALK_MS, DROP_S } from "../public/js/race/raceday.js"
+import { startLeadMs, gridWalkAt, START_LEAD_MS, GRID_WALK_MS, FLYOVER_MS, DROP_S } from "../public/js/race/raceday.js"
 import { BASE, carSetup, createCar, step, keepUp, autopilot, perfect, RACE_M } from "../public/js/race/physics.js"
 import { findChrome, launchChrome } from "./helpers/chrome.js"
 
@@ -191,12 +191,13 @@ test("the lobby's short address opens the driver's page, and the launchers ask t
 /* ------------------------------------------------------------ the start: a grid walk, then the lights */
 
 test("lights out is a grid walk past each team's car and then eight seconds: longer with more teams, never endless", () => {
-  assert.equal(startLeadMs(0), START_LEAD_MS)
-  assert.equal(startLeadMs(1), START_LEAD_MS + GRID_WALK_MS)
-  assert.equal(startLeadMs(10), START_LEAD_MS + 10 * GRID_WALK_MS)
+  assert.equal(startLeadMs(0), FLYOVER_MS + START_LEAD_MS)
+  assert.equal(startLeadMs(1), FLYOVER_MS + START_LEAD_MS + GRID_WALK_MS)
+  assert.equal(startLeadMs(10), FLYOVER_MS + START_LEAD_MS + 10 * GRID_WALK_MS)
   assert.equal(startLeadMs(25), startLeadMs(10), "ten teams is the most the walk takes")
-  const lead = startLeadMs(3) / 1000
-  assert.equal(gridWalkAt(-lead - 0.1, 3), -1, "before the host's start")
+  assert.equal(gridWalkAt(-startLeadMs(3) / 1000 - 0.1, 3), -1, "before the host's start")
+  assert.equal(gridWalkAt(-startLeadMs(3) / 1000 + 2, 3), -1, "the flyover comes first")
+  const lead = (startLeadMs(3) - FLYOVER_MS) / 1000
   assert.deepEqual([0.05, 1.25, 2.45, 3.55].map((s) => gridWalkAt(-lead + s, 3)), [0, 1, 2, 2], "each team in grid order, for as long as the others")
   assert.equal(gridWalkAt(-START_LEAD_MS / 1000, 3), -1, "then the lights have the room")
   assert.equal(gridWalkAt(5, 3), -1)

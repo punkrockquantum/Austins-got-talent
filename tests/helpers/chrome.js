@@ -36,14 +36,14 @@ const ANSWER_MS = 20_000 * PATIENCE
 /** How long Chrome is given to quit when asked, and to die when killed. */
 const QUIT_MS = 5000 * PATIENCE
 
-/** Start headless Chrome and connect to its browser target. `flags` are extra command-line switches (`gpu: true` leaves out --disable-gpu, for a page that draws with WebGL). */
+/** Start headless Chrome and connect to its browser target. `flags` are extra command-line switches (`gpu: true` leaves the graphics on, for a page that draws with WebGL; without it WebGL is off altogether, so every other test sees the flat view whatever the machine). */
 export async function launchChrome({ width = 1024, height = 768, flags = [], gpu = false } = {}) {
   const binary = findChrome()
   if (!binary) throw new Error("Chrome not found")
   const profile = mkdtempSync(join(tmpdir(), "podium-chrome-"))
   const proc = spawn(binary, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
-    ...(gpu ? [] : ["--disable-gpu"]), "--disable-dev-shm-usage", "--hide-scrollbars", "--mute-audio", `--window-size=${width},${height}`, ...flags, "about:blank",
+    ...(gpu ? [] : ["--disable-gpu", "--disable-3d-apis"]), "--disable-dev-shm-usage", "--hide-scrollbars", "--mute-audio", `--window-size=${width},${height}`, ...flags, "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] })
   let stderr = ""
   proc.stderr.on("data", (chunk) => { stderr += chunk })
