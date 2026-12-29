@@ -13,29 +13,20 @@
  *   colour grading          post3d.js
  */
 import * as THREE from "/vendor/three/three.module.min.js"
-import { buildPlace, SUN_DIR, SUN_COLOR } from "/js/race/scene3d.js"
-import { buildCars, CAR_SCALE } from "/js/race/car3d.js"
+import { buildPlace, SUN_DIR, SUN_COLOR, S } from "/js/race/scene3d.js"
+import { buildCars, CAR_SCALE, SIDE_M } from "/js/race/car3d.js"
 import { createPost } from "/js/race/post3d.js"
 import { makeSurfaces, surfaceBytes } from "/js/race/textures3d.js"
 import { buildWorld, worldCounts, place, heightAt, nearRoad, BOUNDS } from "/js/race/world.js"
-import { QUALITY } from "/js/race/quality.js"
+import { QUALITY, TECHNIQUES, PIXELS, BUDGET } from "/js/race/quality.js"
 import { createDirector } from "/js/race/director.js"
 import { TRACK, LAP_M, ROAD_HALF_M } from "/js/race/track.js"
 import { LIGHTS } from "/js/race/raceday.js"
 import { GRID_GAP_M } from "/js/race/physics.js"
 
 export const kind = "world3d"
+export { TECHNIQUES, BUDGET }
 
-/** The six techniques by name: each can be switched off and on (the tests do, and so can anyone curious, from the console). */
-export const TECHNIQUES = ["instancing", "pbr", "reflections", "bloom", "shafts", "grading"]
-/** The most pixels a level draws, whatever the screen: a 4K projector is drawn at this and scaled up. */
-const PIXELS = { high: 3_200_000, medium: 2_000_000, low: 1_300_000 }
-/** What this renderer promises to stay under on each level: draw calls, triangles and passes in a frame (the tests hold it to them). */
-export const BUDGET = {
-  high: { calls: 190, triangles: 1_250_000, passes: 16 },
-  medium: { calls: 170, triangles: 700_000, passes: 13 },
-  low: { calls: 80, triangles: 260_000, passes: 1 },
-}
 const PARTICLES = 420
 const HAZE = new THREE.Color(0.62, 0.5, 0.4)
 
@@ -71,7 +62,7 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
 
   const { surfaces, world } = prepare()
   const driver = view === "driver"
-  const uniforms = { uReflect: { value: null }, uMirror: { value: new THREE.Matrix4() }, uReflectOn: { value: 0 }, uWet: { value: 0.85 } }
+  const uniforms = { uReflect: { value: null }, uMirror: { value: new THREE.Matrix4() }, uMirrorPlane: { value: new THREE.Vector4(0, 1, 0, 0) }, uMirrorTexel: { value: new THREE.Vector2(0.002, 0.002) }, uReflectOn: { value: 0 }, uWet: { value: 0.85 } }
   const placeBuilt = buildPlace({ surfaces, world, uniforms, aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy()), driver })
   const cars = buildCars({ maps: placeBuilt.maps })
   const root = new THREE.Scene()
@@ -198,6 +189,7 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
       mirrorTarget?.dispose()
       mirrorTarget = new THREE.WebGLRenderTarget(mw, mh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false })
       uniforms.uReflect.value = mirrorTarget.texture
+      uniforms.uMirrorTexel.value.set(1 / mw, 1 / mh)
     }
     stats.textureBytes = surfaceBytes(surfaces) * 1.34 + (post && Q.post ? post.bytes : 0) + (Q.reflect > 0 ? mw * mh * 12 : 0) + (Q.shadows ? sunLight.shadow.mapSize.x ** 2 * 4 : 0) + 256 * 256 * 8 * 2
   }
@@ -295,7 +287,7 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
 
   /** From behind and above a car, looking up the road: `back` and `up` metres from it, aimed `ahead` metres beyond it. */
   function chase(c, dt, back, up, ahead) {
-    place(c.d, c.lat, P)
+    place(c.d, clamp(c.lat, -SIDE_M, SIDE_M), P)
     focus.set(P.x, P.y, P.z)
     const road = place(c.d + 7, 0, CAM).heading
     headingNow = Number.isNaN(headingNow) ? road : turnTo(headingNow, road, ease(0.1, dt || 1 / 60))
@@ -304,7 +296,16 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
     /* The camera keeps a little of the car's place across the road, so the road's edges move as the car does. */
     const ground = Math.max(heightAt(c.d - back) + 1.3, P.y + up)
     wantEye.set(P.x - fx * back, ground, P.z - fz * back)
-    wantAim.set(P.x + fx * ahead, heightAt(c.d + ahead) + 0.6, P.z + fz * ahead)
+    /* Never behind the fence: a camera that would be off the road's strip is drawn back to its edge. */
+    const near = nearRoad(wantEye.x, wantEye.z)
+    if (near.d > SIDE_M) {
+      const cx = TRACK.xs[near.i] * S
+      const cz = TRACK.ys[near.i] * S
+      wantEye.x = cx + (wantEye.x - cx) * (SIDE_M / near.d)
+      wantEye.z = cz + (wantEye.z - cz) * (SIDE_M / near.d)
+    }
+    /* Up a hill the camera looks up it, but never so far that the car drops out of the bottom of the picture. */
+    wantAim.set(P.x + fx * ahead, P.y + clamp(heightAt(c.d + ahead) - P.y, -2.2, 0.9) + 0.6, P.z + fz * ahead)
   }
 
   const CAM = { x: 0, y: 0, z: 0, heading: 0 }
@@ -312,8 +313,11 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
     const me = scene.focus
     if (!me) return false
     const tall = camera.aspect < 1
-    chase(me, dt, tall ? 8.6 : 6.6, tall ? 3.9 : 2.75, tall ? 16 : 20)
+    /* A touch screen's pads cover the bottom of the picture: the camera sits a little further back and the whole picture is moved up, so the car and the road ahead are clear of them. */
+    const pads = scene.touch
+    chase(me, dt, tall ? 8.6 : pads ? 7.4 : 6.6, tall ? 3.9 : pads ? 3.05 : 2.75, tall ? 16 : 20)
     wantFov = (tall ? 72 : 57) + (scene.calm ? 0 : Math.min(7, Math.abs(me.v) * 0.075))
+    lift = pads ? (tall ? 0.1 : 0.15) : 0
     /* The chase camera is fixed to the car: no easing of where it is, only of which way the road runs. */
     eye.copy(wantEye)
     aim.copy(wantAim)
@@ -406,7 +410,35 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
     return true
   }
 
+  /* A camera held in one place (see look() below). */
+  let held = null
+  /* How far up the picture is moved, as a share of its height (the driver's view on a touch screen). */
+  let lift = 0
+  function project() {
+    const w = stats.width
+    const h = stats.height
+    if (lift > 0) camera.setViewOffset(w, h, 0, Math.round(h * lift), w, h)
+    else if (camera.view && camera.view.enabled) camera.clearViewOffset()
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+  }
+
   function aimCamera(scene, dt) {
+    if (held) {
+      eye.set(held.eye[0], held.eye[1], held.eye[2])
+      aim.set(held.aim[0], held.aim[1], held.aim[2])
+      focus.copy(aim)
+      wantFov = held.fov || 45
+      stats.shot = "held"
+      stats.subject = ""
+      placed = true
+      lift = 0
+      camera.fov = wantFov
+      camera.position.copy(eye)
+      camera.lookAt(aim)
+      project()
+      return
+    }
     const ok = driver ? driverCamera(scene, dt) : projectorCamera(scene, dt)
     if (!ok) {
       if (placed) return
@@ -421,8 +453,7 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
     camera.fov += (wantFov - camera.fov) * (dt ? ease(0.15, dt) : 1)
     camera.position.copy(eye)
     camera.lookAt(aim)
-    camera.updateProjectionMatrix()
-    camera.updateMatrixWorld()
+    project()
   }
 
   /* ------------------------------------------------------------ the frame */
@@ -439,15 +470,27 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
 
   /** The mirrored picture for the damp road: the scene as seen from under the road, through the road's own plane where the camera is looking. */
   function drawMirror() {
-    /* The road's plane at the thing being watched: it tilts with the hill. */
+    /*
+     * The road's plane at the thing being watched. It tilts with the hill: through the road there and
+     * the road nearest the camera when that is the same stretch (a camera on or beside the road sees
+     * the road between the two), else along the road's own slope there.
+     */
     const i = nearRoad(focus.x, focus.z).i
-    const j = (i + 2) % TRACK.n
-    const rise = (heightAt(j * TRACK.ds) - heightAt(i * TRACK.ds)) / (2 * TRACK.ds)
-    const h = Math.atan2((TRACK.ys[j] - TRACK.ys[i]), (TRACK.xs[j] - TRACK.xs[i]))
-    v1.set(Math.cos(h), rise, Math.sin(h)).normalize()
+    const near = nearRoad(camera.position.x, camera.position.z)
+    const hi = heightAt(i * TRACK.ds)
+    const run = Math.hypot(focus.x - TRACK.xs[near.i] * S, focus.z - TRACK.ys[near.i] * S)
+    if (near.d < 30 && run > 6 && run < 160) {
+      v1.set(focus.x - TRACK.xs[near.i] * S, hi - heightAt(near.i * TRACK.ds), focus.z - TRACK.ys[near.i] * S).normalize()
+    } else {
+      const j = (i + 2) % TRACK.n
+      const rise = (heightAt(j * TRACK.ds) - hi) / (2 * TRACK.ds)
+      const h = Math.atan2((TRACK.ys[j] - TRACK.ys[i]), (TRACK.xs[j] - TRACK.xs[i]))
+      v1.set(Math.cos(h), rise, Math.sin(h)).normalize()
+    }
     slope.set(0, 1, 0).addScaledVector(v1, -v1.y).normalize()
-    v2.set(focus.x, heightAt(i * TRACK.ds), focus.z)
+    v2.set(focus.x, hi, focus.z)
     mirrorPlane.setFromNormalAndCoplanarPoint(slope, v2)
+    uniforms.uMirrorPlane.value.set(slope.x, slope.y, slope.z, mirrorPlane.constant)
     if (mirrorPlane.distanceToPoint(camera.position) < 0.2) return false
     /* Where the camera and what it looks at would be in the mirror. */
     v1.copy(v2).sub(camera.position).reflect(slope).negate().add(v2)
@@ -578,6 +621,15 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
       placed = false
       stats.ready = true
     },
+    /**
+     * Hold the camera in one place, looking at another (`{ eye: [x, y, z], aim: [x, y, z], fov }`, in
+     * the world's metres), or let it go again with null. Two pictures can only be compared when the
+     * director has not cut between them: the tests that switch a technique off and on use this.
+     */
+    look(at) {
+      held = at || null
+      placed = false
+    },
     /** A new race: the director starts again. */
     restart() {
       if (!driver) director = createDirector({ cameras: world.cameras, calm })
@@ -687,7 +739,7 @@ void main() {
   float soft = (1.0 - r) * (1.0 - r);
   if (vLook.z > 2.5) {
     /* A spark: far brighter than white, and it adds to what is behind it. */
-    gl_FragColor = vec4(vec3(16.0, 7.0, 1.6) * soft * vLook.y, 0.0);
+    gl_FragColor = vec4(vec3(16.0, 7.0, 1.6) * soft * soft * vLook.y, 0.0);
   } else {
     /* Smoke (grey), dust (the colour of the ground) or tyre smoke (pale), lit by the low sun. */
     vec3 tone = vLook.z < 0.5 ? vec3(0.34, 0.33, 0.33) : vLook.z < 1.5 ? vec3(0.62, 0.5, 0.36) : vec3(0.8, 0.8, 0.82);
@@ -754,7 +806,7 @@ function makeParticles() {
       for (let k = 0; k < count; k++) {
         const a = rnd() * Math.PI * 2
         const speed = 5 + rnd() * 11
-        add(x, y, z, Math.cos(a) * speed, 2 + rnd() * 6, Math.sin(a) * speed, 0.35 + rnd() * 0.45, 0.34, 3)
+        add(x, y, z, Math.cos(a) * speed, 2 + rnd() * 6, Math.sin(a) * speed, 0.35 + rnd() * 0.45, 0.17, 3)
       }
     },
     step(dt) {

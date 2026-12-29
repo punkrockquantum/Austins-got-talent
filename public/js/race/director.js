@@ -84,10 +84,10 @@ export function createDirector({ cameras = [], calm = false } = {}) {
     let best = Infinity
     for (let i = 0; i < cars.length; i++) {
       const a = cars[i]
-      if (a.f !== null && a.f !== undefined) continue
+      if (a.crashed || (a.f !== null && a.f !== undefined)) continue
       for (let j = 0; j < cars.length; j++) {
         const b = cars[j]
-        if (i === j || (b.f !== null && b.f !== undefined)) continue
+        if (i === j || b.crashed || (b.f !== null && b.f !== undefined)) continue
         const gap = a.d - b.d
         /* `b` is the chaser, just behind `a`; a fight with a team's car in it, and nearer the front, counts for more. */
         if (gap <= 0 || gap > FIGHT_M) continue
@@ -100,7 +100,7 @@ export function createDirector({ cameras = [], calm = false } = {}) {
     }
     round += 1
     if (round % 3 === 0) {
-      const teams = cars.filter((c) => !c.g?.npc && (c.f === null || c.f === undefined))
+      const teams = cars.filter((c) => !c.g?.npc && !c.crashed && (c.f === null || c.f === undefined))
       if (teams.length) return { car: teams[(round / 3) % teams.length], why: "team" }
     }
     if (fight) return { car: fight, why: "fight" }
@@ -120,6 +120,10 @@ export function createDirector({ cameras = [], calm = false } = {}) {
     const held = t - shot.since
     const racing = shot.kind === "trackside" || shot.kind === "chase" || shot.kind === "overview"
     const on = racing ? find(cars, shot.id) : null
+    /* A crash that has been shown stays shown for as long as the car sits there: it is news once. */
+    for (let i = 0; i < cars.length; i++) if (cars[i].crashed && shown.has(cars[i].id)) shown.set(cars[i].id, t)
+    /* A stopped car is not held for long: the race is elsewhere. */
+    const stale = racing && on && on.crashed && held >= (calm ? minS : CRASH_NEWS_S)
     /* A crash is worth cutting to, but never sooner than a viewer can take in the shot before it; with motion kept calm it waits its turn. */
     let news = null
     if (racing && held >= (calm ? minS : CUT_MIN_S)) {
@@ -131,8 +135,10 @@ export function createDirector({ cameras = [], calm = false } = {}) {
     /* The car has gone past the trackside camera: time for the next one, once the shot has run its least. */
     const passed = shot.kind === "trackside" && on && shot.camera >= 0 && ahead(cameras[shot.camera].dist, on.d) < LAP_M / 2 && ahead(cameras[shot.camera].dist, on.d) > 38
     const gone = racing && (!on || (on.f !== null && on.f !== undefined))
-    if (racing && !news && !gone && held < maxS && !(passed && held >= minS)) return shot
+    if (racing && !news && !gone && !stale && held < maxS && !(passed && held >= minS)) return shot
     if (racing && !news && !gone && held < minS) return shot
+    /* Its car has finished or gone: the shot is left, but not in the instant after a cut. */
+    if (racing && !news && gone && held < CUT_MIN_S) return shot
     const pick = news ? { car: news, why: "crash" } : subject(t, cars)
     if (!pick) {
       set(t, "overview", "", -1)

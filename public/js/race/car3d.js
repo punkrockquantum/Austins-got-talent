@@ -13,6 +13,7 @@ import * as THREE from "/vendor/three/three.module.min.js"
 import { merged, moved } from "/js/race/scene3d.js"
 import { place, heightAt } from "/js/race/world.js"
 import { BASE } from "/js/race/physics.js"
+import { WALL_M } from "/js/race/track.js"
 
 /** The cars are drawn a little larger than life, as in the flat view: easier to tell apart on a projector. */
 export const CAR_SCALE = 1.22
@@ -20,6 +21,8 @@ const WHEEL_R = 0.36
 /** Where the wheels are: forward of the car's middle, and out from its centreline (front, rear). */
 const AXLES = [[1.62, 0.8], [-1.55, 0.78]]
 const MAX_CARS = 12
+/** The furthest from the middle of the road a car is drawn: its side at the tyre wall. */
+export const SIDE_M = WALL_M - 1.45
 
 /** A body that changes section along its length: rings of points joined up, closed at both ends. Sections are [x, width, height, middle height, squareness]. */
 function loft(sections, sides = 12) {
@@ -67,7 +70,11 @@ function bodyGeometry() {
     [-0.25, 0.7, 0.86, 0.58, 0.35], [-0.9, 0.58, 0.74, 0.52, 0.3], [-1.6, 0.42, 0.46, 0.42, 0.3], [-2.25, 0.26, 0.24, 0.36, 0.3],
   ])
   const pod = (side) => loft([[0.95, 0.3, 0.3, 0.38, 0.7], [0.55, 0.62, 0.48, 0.36, 0.7], [-0.4, 0.66, 0.44, 0.34, 0.6], [-1.3, 0.46, 0.28, 0.3, 0.5], [-1.9, 0.2, 0.14, 0.27, 0.4]]).translate(0, 0, side * 0.62)
-  return merged([[spine], [pod(1)], [pod(-1)], box(0.9, 0.34, 0.03, -1.3, 0.86, 0)])
+  return merged([
+    [spine], [pod(1)], [pod(-1)], box(0.9, 0.34, 0.03, -1.3, 0.86, 0),
+    /* The rear wing's endplates and its upper flap carry the livery: from behind, which is how its own driver sees it, a car is its team's colour. */
+    box(0.62, 0.62, 0.035, -2.45, 0.78, 0.51), box(0.62, 0.62, 0.035, -2.45, 0.78, -0.51), box(0.3, 0.035, 1.0, -2.58, 1.02, 0, 0, 0, 0.42),
+  ])
 }
 
 /** Everything bare carbon: the floor, the halo, the rear wing, the suspension, and the black of the cockpit. */
@@ -75,11 +82,9 @@ function carbonGeometry() {
   const parts = [
     box(3.5, 0.05, 1.56, -0.2, 0.09, 0),
     box(0.7, 0.05, 1.0, -2.1, 0.13, 0, 0, 0, -0.12),
-    /* The rear wing: two elements between endplates, on a pillar. */
-    box(0.42, 0.04, 1.0, -2.42, 0.98, 0, 0, 0, 0.16),
-    box(0.3, 0.035, 1.0, -2.58, 0.86, 0, 0, 0, 0.3),
-    box(0.62, 0.62, 0.035, -2.45, 0.78, 0.51),
-    box(0.62, 0.62, 0.035, -2.45, 0.78, -0.51),
+    /* The rear wing's main plane and beam wing, on a pillar (its endplates and flap are painted: see the body). */
+    box(0.42, 0.04, 1.0, -2.38, 0.93, 0, 0, 0, 0.16),
+    box(0.3, 0.035, 1.0, -2.5, 0.52, 0, 0, 0, 0.3),
     box(0.1, 0.5, 0.06, -2.3, 0.55, 0),
     box(0.5, 0.05, 0.6, -2.35, 0.34, 0),
     /* The cockpit opening. */
@@ -269,7 +274,8 @@ export function buildCars({ maps, marks }) {
       paintMarks(cars)
       for (let i = 0; i < n; i++) {
         const c = cars[i]
-        place(c.d, c.lat, P)
+        /* The rules stop a car's middle at the wall; the picture stops its side there, so a car in the barrier is against it and not through it. */
+        place(c.d, Math.max(-SIDE_M, Math.min(SIDE_M, c.lat)), P)
         const rise = Math.atan2(heightAt(c.d + 2) - heightAt(c.d - 2), 4)
         const twirl = c.crashed && !calm ? (c.me && own ? (1 - own.crash / BASE.crashS) * Math.PI * 3 : (now / 160) % (Math.PI * 2)) : 0
         euler.set(0, -(P.heading - c.yaw + twirl), rise)

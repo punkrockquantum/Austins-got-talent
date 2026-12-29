@@ -32,6 +32,21 @@ export const LEVEL_NOTES = {
   "2d": "The flat view: no WebGL at all.",
 }
 
+/** The six techniques by name: each can be switched off and on (the tests do, and so can anyone curious, from the console). */
+export const TECHNIQUES = ["instancing", "pbr", "reflections", "bloom", "shafts", "grading"]
+/** The most pixels a level draws, whatever the screen: a 4K projector is drawn at this and scaled up. */
+export const PIXELS = { high: 3_200_000, medium: 2_000_000, low: 1_300_000 }
+/**
+ * What the 3D view promises to stay under on each level: draw calls, triangles and passes in a
+ * frame, and megabytes of textures and render targets on the graphics card (the tests hold it to
+ * them, in a real frame).
+ */
+export const BUDGET = {
+  high: { calls: 190, triangles: 1_250_000, passes: 16, textureMB: 140 },
+  medium: { calls: 170, triangles: 700_000, passes: 13, textureMB: 110 },
+  low: { calls: 80, triangles: 260_000, passes: 1, textureMB: 90 },
+}
+
 /** Frames ignored after a change (shaders compile, textures upload), frames in the first measurement, and in each window after it. */
 export const SETTLE_FRAMES = 20
 export const PROBE_FRAMES = 30

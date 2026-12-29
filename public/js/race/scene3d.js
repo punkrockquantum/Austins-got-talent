@@ -276,6 +276,8 @@ uniform sampler2D uMarks;
 uniform sampler2D uDamp;
 uniform sampler2D uReflect;
 uniform mat4 uMirror;
+uniform vec4 uMirrorPlane;
+uniform vec2 uMirrorTexel;
 uniform float uReflectOn;
 uniform float uWet;
 float podiumWet;`)
@@ -298,9 +300,14 @@ float podiumWet;`)
   if (uReflectOn > 0.0 && podiumWet > 0.01) {
     vec4 mirrored = uMirror * vec4(vWorld, 1.0);
     vec2 at = mirrored.xy / mirrored.w * 0.5 + 0.5 + normal.xy * 0.012;
-    vec3 seen = texture2D(uReflect, clamp(at, 0.001, 0.999)).rgb;
+    /* Four samples round the point: a damp road is not a sheet of glass, and a mirrored picture drawn small does not show its pixels. */
+    vec2 blur = uMirrorTexel * 1.3;
+    vec3 seen = (texture2D(uReflect, clamp(at + blur * vec2(1.0, 0.4), 0.001, 0.999)).rgb + texture2D(uReflect, clamp(at + blur * vec2(-0.4, 1.0), 0.001, 0.999)).rgb
+      + texture2D(uReflect, clamp(at + blur * vec2(-1.0, -0.4), 0.001, 0.999)).rgb + texture2D(uReflect, clamp(at + blur * vec2(0.4, -1.0), 0.001, 0.999)).rgb) * 0.25;
     float fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 5.0);
-    outgoingLight = mix(outgoingLight, seen, clamp(podiumWet * fresnel * uReflectOn * 1.5, 0.0, 0.8));
+    /* The mirror is one flat plane and the road is not: where the road has climbed or dropped away from it, the mirrored picture would be of the wrong place, so it fades to the sky's own reflection. */
+    float onPlane = 1.0 - smoothstep(0.2, 0.8, abs(dot(uMirrorPlane.xyz, vWorld) + uMirrorPlane.w));
+    outgoingLight = mix(outgoingLight, seen, clamp(podiumWet * fresnel * uReflectOn * 1.5, 0.0, 0.72) * onPlane);
   }
 #include <opaque_fragment>`)
   }
