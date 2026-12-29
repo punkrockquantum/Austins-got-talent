@@ -17,9 +17,10 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
 
 **The first time, the computer may refuse**, because the file came from the internet:
 
-- **Mac:** right-click `start.command` → **Open** → **Open**. If there is no Open button: Apple menu →
-  **System Settings** → **Privacy & Security** → **Open Anyway**. If that fails too: open **Terminal**,
-  type `sh ` (with the space), drag `start.command` into the window and press Return.
+- **Mac:** a box says *"start.command" Not Opened*. Click **Done** (never **Move to Bin**). Then Apple menu →
+  **System Settings** → **Privacy & Security**, scroll down to **Security**, click **Open Anyway** beside
+  `start.command` and give the Mac's password. Once is enough. Older macOS: right-click `start.command` →
+  **Open** → **Open**. Or open **Terminal**, type `sh ` (with the space), drag `start.command` in, press Return.
 - **Windows:** in the blue "Windows protected your PC" box, click **More info** → **Run anyway**.
 
 **During the event**
@@ -1211,7 +1212,7 @@ service and the tunnel above keep working as they are.
 | Symptom | Fix |
 | --- | --- |
 | "Podium needs Node.js", or `node: command not found` | Install the LTS version from [nodejs.org](https://nodejs.org) with the default options, then start again. `start.command` also finds nvm. |
-| macOS will not open `start.command` | It was downloaded, so macOS asks first: right-click → **Open**, or **System Settings** → **Privacy & Security** → **Open Anyway**, or in Terminal `sh start.command` from the Podium folder. If Terminal asks to access the folder, allow it. |
+| macOS will not open `start.command` | It was downloaded, so macOS asks first. On the *Not Opened* box click **Done** (never **Move to Bin**), then **System Settings** → **Privacy & Security** → **Security** → **Open Anyway**; on an older macOS right-click → **Open**; or in Terminal `sh start.command` from the Podium folder. If Terminal asks to access the folder, allow it. |
 | Windows shows "Windows protected your PC" | **More info** → **Run anyway**. `start.bat` only starts Node in this folder. |
 | `start.bat` says it only works inside the unzipped folder | It was run from inside the ZIP. **Extract All** first, then run it from the new folder. |
 | Port 8080 in use | If it is Podium, a second start just opens the browser. Otherwise close the other program or restart the computer; or use another port: `PORT=8181 npm start` (Mac: `PORT=8181 sh start.command`; Windows: `set PORT=8181` then `start.bat`, in a Command Prompt). On a Mac, `lsof -nP -iTCP:8080 -sTCP:LISTEN` shows the program. |
