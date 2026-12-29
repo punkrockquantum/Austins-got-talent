@@ -25,12 +25,10 @@ const svg = (tag, attrs = {}) => {
   return node
 }
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v))
-const money = (v) => (Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}k`)
 
 /* ------------------------------------------------------------ FIT ring */
 
 export const fitTone = (fit, status) => (status === "zone" ? "zone" : status === "over" || status === "fia" ? "bad" : fit >= 60 ? "close" : "far")
-export const STATUS_WORD = { zone: WORDS.inZone, off: WORDS.offTarget, over: WORDS.overCap, fia: "FIA breach" }
 /** The verdict in one word or two: in the zone, close, off target or not allowed. */
 export const verdictWord = (board) => (board.inZone ? WORDS.inZone : !board.allowed ? WORDS.notAllowed : board.fit >= 60 ? WORDS.close : WORDS.offTarget)
 

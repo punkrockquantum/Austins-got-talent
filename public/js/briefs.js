@@ -233,5 +233,4 @@ export function briefText(stationId) {
 }
 
 const words = (text) => text.split(/\s+/).filter(Boolean).length
-export const briefWordCount = (stationId) => words(briefText(stationId))
 export const briefCoreWordCount = (stationId) => words(briefCore(stationId))

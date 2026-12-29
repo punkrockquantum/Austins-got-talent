@@ -13,9 +13,8 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
 
 /**
  * `view` is the driving view; `steer`, `knob`, `pedals`, `go` and `brake` are the thumb pads in it.
- * `onTouch` is called the first time a finger is used on a page that started with a keyboard.
  */
-export function createInput({ view, steer, knob, pedals, go, brake, onTouch = () => {} }) {
+export function createInput({ view, steer, knob, pedals, go, brake }) {
   /** The keys held down, and what the thumbs are doing: steering (−1 right to 1 left), GO, BRAKE, and any touch elsewhere on the view (which accelerates). */
   const keysDown = new Set()
   const pad = { steer: 0, steerId: null, pedalId: null, go: false, brake: false, anywhere: new Set() }
@@ -79,7 +78,6 @@ export function createInput({ view, steer, knob, pedals, go, brake, onTouch = ()
     if (e.pointerType === "touch" && !touch) {
       touch = true
       showPads()
-      onTouch()
     }
     const on = e.target.closest?.(".pad")
     if (on === steer) {

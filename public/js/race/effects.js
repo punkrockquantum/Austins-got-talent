@@ -14,6 +14,8 @@ export function createEffects() {
     marks: new Float32Array(MARKS * 4),
     markCount: 0,
     markHead: 0,
+    /** Goes up whenever the marks change: a renderer that keeps them as a shape makes it again only then. */
+    markSeq: 0,
     sparks: Array.from({ length: SPARKS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0 })),
     /** 1 just after a crash, fading: the camera shake and the red edge to the screen. */
     shake: 0,
@@ -35,6 +37,7 @@ function addMark(fx, x0, y0, x1, y1) {
   fx.marks[i + 3] = y1
   fx.markHead = (fx.markHead + 1) % MARKS
   fx.markCount = Math.min(MARKS, fx.markCount + 1)
+  fx.markSeq += 1
 }
 
 function burst(fx, x, y, count = 18) {
@@ -97,4 +100,5 @@ export function fade(fx, elapsed) {
 /** A new race: a clean track. */
 export function clearMarks(fx) {
   fx.markCount = 0
+  fx.markSeq += 1
 }

@@ -7,7 +7,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { spawn } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { cpSync, existsSync, readFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -180,6 +180,46 @@ test("started with HOST and PORT, the server listens there, and SIGTERM saves th
   } finally {
     child.kill("SIGKILL")
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("the container holds every file the server needs: what the Dockerfile copies runs the game by itself", async () => {
+  /* No container is built here: the files the Dockerfile copies into /app are copied into an empty folder, and the server is started there as the image starts it. */
+  const docker = read("Dockerfile")
+  const copied = [...docker.matchAll(/^COPY (?:--chown=\S+ )?(.+) \.\/(\S*)$/gm)].flatMap(([, sources]) => sources.split(" "))
+  assert.deepEqual(copied, ["package.json", "server.mjs", "server/", "public/"])
+  const app = await mkdtemp(join(tmpdir(), "podium-image-"))
+  const data = await mkdtemp(join(tmpdir(), "podium-image-data-"))
+  for (const source of copied) cpSync(fileURLToPath(new URL(source, root)), join(app, source), { recursive: true })
+  const port = await freePort()
+  const child = spawn(process.execPath, ["server.mjs", "--lan"], {
+    cwd: app,
+    env: { PATH: process.env.PATH, NODE_ENV: "production", HOST: "127.0.0.1", PORT: String(port), DATA_DIR: data, TRUST_PROXY: "none", ...PINS },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  let log = ""
+  child.stdout.on("data", (chunk) => (log += chunk))
+  child.stderr.on("data", (chunk) => (log += chunk))
+  const exited = new Promise((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })))
+  try {
+    const ready = new Promise((resolve) => child.stdout.on("data", () => log.includes("PINs in use") && resolve("ready")))
+    let timer
+    const timeout = new Promise((resolve) => (timer = setTimeout(resolve, 60_000, "timeout")))
+    assert.equal(await Promise.race([ready, exited.then(() => "exited"), timeout]), "ready", log)
+    clearTimeout(timer)
+    const base = `http://127.0.0.1:${port}`
+    assert.equal((await (await fetch(`${base}/api/health`)).json()).app, "podium")
+    for (const path of ["/", "/station.html", "/js/station.js", "/js/race/physics.js", "/css/app.css"]) assert.equal((await fetch(base + path)).status, 200, path)
+    const made = await fetch(`${base}/api/teams`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Image" }) })
+    assert.equal(made.status, 201)
+    assert.ok(!/Could not|Error|ERR_/.test(log), log)
+    child.kill("SIGTERM")
+    assert.deepEqual(await exited, { code: 0, signal: null }, log)
+    assert.ok(existsSync(join(data, "state.json")), "the game is saved in the data folder")
+  } finally {
+    child.kill("SIGKILL")
+    await rm(app, { recursive: true, force: true })
+    await rm(data, { recursive: true, force: true })
   }
 })
 

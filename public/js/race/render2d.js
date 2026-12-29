@@ -29,7 +29,7 @@ const SPOT = { x: 0, y: 0, heading: 0 }
 /** One car's look, filled again for each car. */
 const LOOK = { color: "", mark: "", steer: 0, braking: false, damaged: false, outline: false }
 
-/** A stretch of a line round the lap, as a path: points `from` to `to` counted from the point the camera is at. */
+/** A stretch of a line round the lap, traced on to the canvas: points `from` to `to` counted from the point the camera is at. */
 function trace(g, xs, ys, i0, from, to) {
   g.beginPath()
   for (let k = from; k <= to; k++) {
@@ -37,13 +37,47 @@ function trace(g, xs, ys, i0, from, to) {
     g.lineTo(xs[i], ys[i])
   }
 }
-/** Dashes that stay where they are on the road while the camera moves: the pattern is anchored to the lap, not to the stretch being drawn. */
-const anchor = (g, i0, from, period) => { g.lineDashOffset = ((((i0 + from) * TRACK.ds) % period) + period) % period }
+
+/**
+ * The road near the camera, as canvas paths. Tracing the road point by point on every frame hands
+ * the canvas a thousand numbers sixty times a second; instead the stretch is kept as a path and
+ * made again only when the camera has moved on a block of points (about once a second at speed).
+ * It runs from the block behind the camera to the block beyond what the screen can show.
+ */
+const BLOCK = 16
+function roadAhead() {
+  const road = { first: NaN, last: NaN, centre: null, racing: null }
+  const build = (xs, ys, first, last) => {
+    const path = new Path2D()
+    for (let k = first; k <= last; k++) {
+      const i = ((k % N) + N) % N
+      path.lineTo(xs[i], ys[i])
+    }
+    return path
+  }
+  /** The stretch covering points `i0 + from` to `i0 + to`; returns true when it has been made again. */
+  road.cover = (i0, from, to) => {
+    const first = Math.floor((i0 + from) / BLOCK) * BLOCK
+    const last = Math.ceil((i0 + to) / BLOCK) * BLOCK
+    if (first === road.first && last === road.last) return false
+    road.first = first
+    road.last = last
+    road.centre = build(CX, CY, first, last)
+    road.racing = build(RX, RY, first, last)
+    return true
+  }
+  return road
+}
+/** Dashes that stay where they are on the road while the camera moves: the pattern is anchored to the lap, not to the stretch being drawn. `first` is the point the stretch starts at. */
+const anchor = (g, first, period) => { g.lineDashOffset = (((first * TRACK.ds) % period) + period) % period }
 
 /** `host` is { road, mini }: the canvas for the road and the small one for the corner map. */
 export function create({ road, mini }) {
   const g = road.getContext("2d")
   const m = mini.getContext("2d")
+  const stretch = roadAhead()
+  let marksPath = null
+  let marksSeq = -1
   let smoothZoom = 0
   let mapAt = 0
   let miniBase = null
@@ -130,27 +164,27 @@ export function create({ road, mini }) {
     const i0 = Math.floor((((me.d / TRACK.ds) % N) + N) % N)
     const from = -14
     const to = Math.min(N - 20, Math.ceil((ahead * 1.9 + 30) / TRACK.ds))
+    stretch.cover(i0, from, to)
     g.lineJoin = "round"
     g.lineCap = "butt"
     /* From the outside in: the barrier, the run-off strip, the kerbs, the tarmac. */
-    trace(g, CX, CY, i0, from, to)
     g.strokeStyle = "#c4cad4"
     g.lineWidth = WALL_M * 2 + 1.1
-    g.stroke()
+    g.stroke(stretch.centre)
     g.strokeStyle = "#4c5340"
     g.lineWidth = WALL_M * 2
-    g.stroke()
+    g.stroke(stretch.centre)
     g.strokeStyle = "#f3f4f6"
     g.lineWidth = KERB_M * 2
-    g.stroke()
+    g.stroke(stretch.centre)
     g.setLineDash(KERB_DASH)
-    anchor(g, i0, from, 8)
+    anchor(g, stretch.first, 8)
     g.strokeStyle = "#dc2626"
-    g.stroke()
+    g.stroke(stretch.centre)
     g.setLineDash(SOLID)
     g.strokeStyle = "#2b3038"
     g.lineWidth = ROAD_HALF_M * 2
-    g.stroke()
+    g.stroke(stretch.centre)
     /* The pit wall's braking zone, painted on the road from the point to lift. */
     const cue = scene.cue
     if (cue && own) {
@@ -162,17 +196,14 @@ export function create({ road, mini }) {
     }
     /* The middle of the road, and the fast way round. */
     g.setLineDash(CENTRE_DASH)
-    anchor(g, i0, from, 12)
-    trace(g, CX, CY, i0, from, to)
+    anchor(g, stretch.first, 12)
     g.strokeStyle = "rgba(255,255,255,0.2)"
     g.lineWidth = 0.3
-    g.stroke()
+    g.stroke(stretch.centre)
     g.setLineDash(LINE_DASH)
-    anchor(g, i0, from, 12)
-    trace(g, RX, RY, i0, from, to)
     g.strokeStyle = "rgba(74,222,128,0.5)"
     g.lineWidth = 0.55
-    g.stroke()
+    g.stroke(stretch.racing)
     g.setLineDash(SOLID)
     /* The start and finish line: two rows of squares across the road. */
     const line = spot(0, 0)
@@ -186,17 +217,20 @@ export function create({ road, mini }) {
       g.fillRect(0, -ROAD_HALF_M + k, 1, 1)
     }
     g.restore()
-    /* Tyre marks. */
+    /* Tyre marks: one shape, made again only when a mark is laid. */
     if (fx && fx.markCount) {
-      const marks = fx.marks
+      if (fx.markSeq !== marksSeq) {
+        marksSeq = fx.markSeq
+        const marks = fx.marks
+        marksPath = new Path2D()
+        for (let k = 0; k < fx.markCount; k++) {
+          marksPath.moveTo(marks[k * 4], marks[k * 4 + 1])
+          marksPath.lineTo(marks[k * 4 + 2], marks[k * 4 + 3])
+        }
+      }
       g.strokeStyle = "rgba(0,0,0,0.5)"
       g.lineWidth = 1.5
-      g.beginPath()
-      for (let k = 0; k < fx.markCount; k++) {
-        g.moveTo(marks[k * 4], marks[k * 4 + 1])
-        g.lineTo(marks[k * 4 + 2], marks[k * 4 + 3])
-      }
-      g.stroke()
+      g.stroke(marksPath)
     }
     /* The cars: everyone else first, this one on top. */
     for (let pass = 0; pass < 2; pass++) {

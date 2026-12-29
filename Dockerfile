@@ -1,4 +1,4 @@
-# Podium 2027 as a container: the game server (server.mjs) plus the pages in public/.
+# Podium 2027 as a container: the game server (server.mjs and server/) plus the pages in public/.
 # Podium has no npm dependencies, so there is no install step.
 #
 #   docker build -t podium .
@@ -22,6 +22,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 COPY --chown=node:node package.json server.mjs ./
+COPY --chown=node:node server/ ./server/
 COPY --chown=node:node public/ ./public/
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh && mkdir -p /data && chown node:node /data

@@ -27,9 +27,6 @@ export const BUDGET_LEVELS = [
 export const DEFAULT_BUDGET = "standard"
 export const budgetFor = (id) => byId(BUDGET_LEVELS, id) || byId(BUDGET_LEVELS, DEFAULT_BUDGET)
 
-/** The FIA cost cap the infrastructure allowance is carved from (shown for context). */
-export const COST_CAP = 215_000_000
-
 /* ------------------------------------------------------------ the four tables */
 
 const fmtMs = (v) => `${Math.round(v)} ms`

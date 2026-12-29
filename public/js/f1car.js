@@ -115,37 +115,71 @@ const paintsFor = (color) => {
   return paints
 }
 
+/**
+ * The car's shapes as canvas paths, made once the first time a car is painted: painting a path
+ * hands the canvas one object, where tracing its points hands it every number again, each of which
+ * the browser has to box. Where there is no canvas (the server reads this file too) none are made.
+ */
+let PATHS = null
+function carPaths() {
+  const polygon = (points) => {
+    const path = new Path2D()
+    path.moveTo(points[0][0], points[0][1])
+    for (let i = 1; i < points.length; i++) path.lineTo(points[i][0], points[i][1])
+    path.closePath()
+    return path
+  }
+  const layer = (shapes) => shapes.map(([role, points, part]) => ({ role, part, path: polygon(points) }))
+  /* A wheel about its own middle: the caller puts it where it goes, and turns a front one. */
+  const wheel = (w) => {
+    const tyre = new Path2D()
+    tyre.roundRect(-w.length / 2, -w.width / 2, w.length, w.width, 0.1)
+    const rim = new Path2D()
+    rim.rect(-w.length * 0.22, -w.width * 0.5, w.length * 0.44, w.width * 0.16)
+    rim.rect(-w.length * 0.22, w.width * 0.34, w.length * 0.44, w.width * 0.16)
+    return { tyre, rim }
+  }
+  const shadow = new Path2D()
+  shadow.ellipse(-0.1, 0.12, 2.9, 0.95, 0, 0, Math.PI * 2)
+  const helmet = new Path2D()
+  helmet.arc(HELMET.x, HELMET.y, HELMET.r, 0, Math.PI * 2)
+  const halo = new Path2D()
+  halo.moveTo(HALO[0][0], HALO[0][1])
+  for (let i = 1; i < HALO.length; i++) halo.lineTo(HALO[i][0], HALO[i][1])
+  halo.moveTo(HALO_STRUT[0][0], HALO_STRUT[0][1])
+  halo.lineTo(HALO_STRUT[1][0], HALO_STRUT[1][1])
+  const light = new Path2D()
+  light.rect(LIGHT[0][0], LIGHT[0][1], 0.1, 0.24)
+  const glow = new Path2D()
+  glow.arc(-2.95, 0, 0.36, 0, Math.PI * 2)
+  return { under: layer(UNDER), over: layer(OVER), front: wheel(FRONT_WHEEL), rear: wheel(REAR_WHEEL), shadow, helmet, halo, light, glow }
+}
+const MARK_FONT = `800 ${MARK_AT.size}px system-ui, sans-serif`
+const QUARTER_TURN = Math.PI / 2
+
 /** Paint a layer of shapes. A damaged car has no right half to its front wing; the driver's own car has a white edge to its body. */
 function fill(ctx, paints, shapes, damaged, outline) {
   for (let s = 0; s < shapes.length; s++) {
-    const points = shapes[s][1]
-    const part = shapes[s][2]
-    if (damaged && part === "wing") continue
-    ctx.fillStyle = paints[shapes[s][0]]
-    ctx.beginPath()
-    ctx.moveTo(points[0][0], points[0][1])
-    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1])
-    ctx.closePath()
-    ctx.fill()
-    if (outline && part === "body") {
+    const shape = shapes[s]
+    if (damaged && shape.part === "wing") continue
+    ctx.fillStyle = paints[shape.role]
+    ctx.fill(shape.path)
+    if (outline && shape.part === "body") {
       ctx.strokeStyle = "#ffffff"
       ctx.lineWidth = 0.09
-      ctx.stroke()
+      ctx.stroke(shape.path)
     }
   }
 }
 
-function wheel(ctx, paints, w, side, turn) {
+function wheel(ctx, paints, paths, w, side, turn) {
   ctx.save()
   ctx.translate(w.x, w.y * side)
   if (turn) ctx.rotate(turn)
   ctx.fillStyle = paints.tyre
-  ctx.beginPath()
-  ctx.roundRect(-w.length / 2, -w.width / 2, w.length, w.width, 0.1)
-  ctx.fill()
+  ctx.fill(paths.tyre)
   ctx.fillStyle = paints.rim
-  ctx.fillRect(-w.length * 0.22, -w.width * 0.5, w.length * 0.44, w.width * 0.16)
-  ctx.fillRect(-w.length * 0.22, w.width * 0.34, w.length * 0.44, w.width * 0.16)
+  ctx.fill(paths.rim)
   ctx.restore()
 }
 
@@ -158,54 +192,44 @@ function wheel(ctx, paints, w, side, turn) {
  */
 export function drawCar(ctx, { color, mark = "", steer = 0, braking = false, damaged = false, outline = false } = {}) {
   const paints = paintsFor(color)
+  const paths = PATHS || (PATHS = carPaths())
   /* A soft shadow lifts the car off the road. */
   ctx.fillStyle = "rgba(0,0,0,0.28)"
-  ctx.beginPath()
-  ctx.ellipse(-0.1, 0.12, 2.9, 0.95, 0, 0, Math.PI * 2)
-  ctx.fill()
-  fill(ctx, paints, UNDER, false, false)
+  ctx.fill(paths.shadow)
+  fill(ctx, paints, paths.under, false, false)
   /* On the drawing y points down, so the driver's left is −y: steering left turns the wheels towards it. */
   const turn = -steer * 0.38
-  wheel(ctx, paints, REAR_WHEEL, 1, 0)
-  wheel(ctx, paints, REAR_WHEEL, -1, 0)
-  wheel(ctx, paints, FRONT_WHEEL, 1, turn)
-  wheel(ctx, paints, FRONT_WHEEL, -1, turn)
-  fill(ctx, paints, OVER, damaged, outline)
+  wheel(ctx, paints, paths.rear, REAR_WHEEL, 1, 0)
+  wheel(ctx, paints, paths.rear, REAR_WHEEL, -1, 0)
+  wheel(ctx, paints, paths.front, FRONT_WHEEL, 1, turn)
+  wheel(ctx, paints, paths.front, FRONT_WHEEL, -1, turn)
+  fill(ctx, paints, paths.over, damaged, outline)
   ctx.fillStyle = paints.helmet
-  ctx.beginPath()
-  ctx.arc(HELMET.x, HELMET.y, HELMET.r, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.fill(paths.helmet)
   ctx.strokeStyle = "#0a0b0e"
   ctx.lineWidth = 0.04
-  ctx.stroke()
+  ctx.stroke(paths.helmet)
   ctx.strokeStyle = paints.halo
   ctx.lineWidth = 0.075
   ctx.lineJoin = "round"
-  ctx.beginPath()
-  ctx.moveTo(HALO[0][0], HALO[0][1])
-  for (let i = 1; i < HALO.length; i++) ctx.lineTo(HALO[i][0], HALO[i][1])
-  ctx.moveTo(HALO_STRUT[0][0], HALO_STRUT[0][1])
-  ctx.lineTo(HALO_STRUT[1][0], HALO_STRUT[1][1])
-  ctx.stroke()
+  ctx.stroke(paths.halo)
   if (mark) {
     ctx.save()
     ctx.translate(MARK_AT.x, MARK_AT.y)
     /* Upright when the nose points up the screen, which is how the driver sees every car. */
-    ctx.rotate(Math.PI / 2)
+    ctx.rotate(QUARTER_TURN)
     ctx.fillStyle = paints.mark
-    ctx.font = `800 ${MARK_AT.size}px system-ui, sans-serif`
+    ctx.font = MARK_FONT
     ctx.textAlign = "center"
     ctx.textBaseline = "middle"
     ctx.fillText(mark, 0, 0.02)
     ctx.restore()
   }
   ctx.fillStyle = braking ? paints.light : "#5a1010"
-  ctx.fillRect(LIGHT[0][0], LIGHT[0][1], 0.1, 0.24)
+  ctx.fill(paths.light)
   if (braking) {
     ctx.fillStyle = "rgba(255,43,43,0.35)"
-    ctx.beginPath()
-    ctx.arc(-2.95, 0, 0.36, 0, Math.PI * 2)
-    ctx.fill()
+    ctx.fill(paths.glow)
   }
 }
 

@@ -705,7 +705,7 @@ in the tower says **CRASH** until it is back on the track.
   that team beat, and under it the classification of all twelve cars.
 
 **How the live race works.** Each driver's browser simulates its own car with the shared physics
-(`public/js/physics.js`: one pure module, a fixed 1/60 s step, deterministic; the car is placed in
+(`public/js/race/physics.js`: one pure module, a fixed 1/60 s step, deterministic; the car is placed in
 track coordinates, its distance along the centreline, its position across the road and its heading
 relative to the road) and reports its distance, its speed, where it is across the road and whether
 it has crashed four times a second; the answer to a report is the live race, so a driver needs no
@@ -1018,7 +1018,15 @@ service and the tunnel above keep working as they are.
 
 ```text
 start.command, start.bat  the launchers: double-click to run on a Mac or on Windows (Run it on the day)
-server.mjs               Node HTTP server: static files, JSON API, state, persistence, both sides of linked games (no dependencies)
+server.mjs               the entry point: createApp() and its handle(req, res), the PINs; `node server.mjs` runs the game (no dependencies)
+server/http.mjs          answering a request: JSON, the safe headers, whose word to take for a visitor's address
+server/state.mjs         the saved game: a blank one, reading an old one (migrations), the race format
+server/guard.mjs         the PINs (constant-time), the lock-out after wrong ones, the other rate limits
+server/rules.mjs         teams, locking a dial, finishing a table, upgrades, the timer
+server/race.mjs          the grid, the seats, the live race from the drivers' reports, the classification
+server/sync.mjs          linked games, both sides: the changes a laptop keeps, the batch a main host takes
+server/routes.mjs        the JSON API: every route, and what a browser is sent of the state
+server/node.mjs, static.mjs, launch.mjs   Node only, never in a cloud host's bundle: state.json, the files under public/ (ETag, 304, gzip), the launcher's port and browser
 link.mjs                 linked games: the loop on a linked computer (the only timer and outgoing request; only node server.mjs loads it)
 main-host.txt            the main host every downloaded copy is linked to: one address on one line, or none
 wrangler.jsonc, cloud/   Podium on Cloudflare: Worker, Durable Object store, Fetch adapter, deploy and check scripts (HOSTING.md)
@@ -1034,17 +1042,25 @@ public/js/station.js     the team's screen: choose or add a team, the hub, the b
 public/js/briefs.js, briefview.js   the four briefs (situation, wants, rules, decisions; provider and words to know as further reading)
 public/js/session.js     the phase (open, play, paused, ended, race, readout) and the countdown: the single source
 public/js/car.js         the car: one attribute per table, from its result and any upgrade
-public/js/track.js       the circuit: cota.js's centreline as a road with a width (tarmac, kerb, run-off, barrier), and the racing line
-public/js/line.js        the racing line as data (track.js works it out; a test checks the two agree)
-public/js/physics.js     the race's physics: one pure fixed-step simulation of a steered car (the driver, the autopilot, the server's checks, the tests)
 public/js/f1car.js       the car, seen from above: one drawing in code for the canvas and for SVG
-public/js/raceday.js     the grid and its computer cars, the official view of each car, the checks on a driver's reports, the classification
-public/js/drive.js       the driver's page: the keys and the thumb pads, the canvas, the braking cue, crashes, the reports
+public/js/results.js     the points, the size of the grid, teams apart from computer cars (what a page needs of a race without loading one)
+public/js/drive.js       the driver's page: the lobby, the seat, and the loop that steps the car on the race clock
+public/js/raceview.js    the projector: the ladder, the ticker, the grid, the live race, the podium
+public/js/race/          the race, in parts that the driver's page and the projector share:
+  track.js, cota.js, line.js   the circuit: the centreline as a road with a width (tarmac, kerb, run-off, barrier), and the racing line as data
+  physics.js             the simulation: one pure fixed-step model of a steered car (the driver, the autopilot, the server's checks, the tests)
+  raceday.js             the grid and its computer cars, the official view of each car, the checks on a driver's reports, the classification
+  net.js                 the network: the game's clock on this device, the live snapshot, the driver's reports
+  field.js               every car on the track as a screen shows it: the snapshot glided, computer cars from their own runs, room made
+  input.js               the driver's hands: the keys and the thumb pads
+  hud.js, tower.js       the driver's instruments and the projector's timing tower: DOM, written only when something changes
+  effects.js             tyre marks, sparks, shake and flash, as numbers any renderer can draw
+  renderer.js            the renderer interface and its loader; render2d.js (the driver's canvas) and rendermap.js (the projector's circuit) implement it
 public/js/carview.js     the car's four attributes as bars (hub, driver, projector, readout)
 public/js/qr.js          a small QR code encoder for the driver's address (byte mode, level L, versions 1–5)
 public/js/linkwords.js   the words for the link to a main host: one wording for the pill on every screen and the launcher window
 public/js/report.js      the podium, each team's readout and What we learned
-public/js/host.js, raceview.js, readoutview.js, podium.js, cota.js, ui.js
+public/js/host.js, readoutview.js, podium.js, ui.js
 scripts/                 macOS service and tunnel helpers
 tests/                   node:test suites, and a fixture: a save written by the server before the simplification
 ```
@@ -1054,9 +1070,55 @@ board the server scores. State is one JSON document; every change increments `ve
 poll `GET /api/state?since=<version>&game=<id>` once a second, slowing down by themselves when
 nothing has changed for a minute or more. Nothing runs in the background: the timer expires from the
 clock when the next request arrives. All persistence goes through one store: `createApp({ store })`
-with `load()` and `save(state)`, which is `fileStore` in `server.mjs` on the laptop and the Durable
-Object's storage on Cloudflare (`cloud/store.mjs`). Importing `server.mjs` starts nothing; only
-`node server.mjs` opens a port.
+with `load()` and `save(state)`, which is `fileStore` (`server/node.mjs`) on the laptop and the
+Durable Object's storage on Cloudflare (`cloud/store.mjs`). Importing `server.mjs` starts nothing;
+only `node server.mjs` opens a port.
+
+**How the code is laid out.** `server.mjs` builds one `game` object (the state, the store, the
+PINs) and hands it to each part under `server/`, which adds its functions to it; the router
+(`server/routes.mjs`) is the only part that knows about requests. The parts a cloud host bundles
+import no file system, no timers and no browser code: the Node-only half (`server/node.mjs`,
+`static.mjs`, `launch.mjs`) is loaded by address when `server.mjs` finds itself running under Node,
+and `tests/weight.test.js` walks the Worker's imports to keep it so. In the browser, a race page is
+a small controller (`drive.js`, `raceview.js`) over the shared parts in `public/js/race/`. The car
+is stepped on the race clock, reported and placed whether or not anything is drawn. Drawing is
+behind one interface (`race/renderer.js`): a renderer is a module with `create(host, options)`
+that returns `{ kind, draw(scene), dispose() }`, reads the scene the page fills in place every
+frame and decides nothing. It is fetched with `import()` when the page first needs it, so a table
+page downloads no race code at all and a race page in its lobby has not yet downloaded a renderer;
+a renderer that fails to load, or throws, costs the picture and not the car.
+
+**Performance.** Measured in headless Chrome (software rendering, so frame times overstate a real
+GPU) and in-process on the server, on the tree before this layout and after it:
+
+| | Before | After |
+|---|---|---|
+| Table page, first visit: requests / script and styles as written / over the network | 16 / 306 KB / 312 KB | 16 / 306 KB / 101 KB |
+| Table page, reload: over the network | 312 KB | 4.7 KB (sixteen 304s) |
+| Host Controls, first visit: requests / over the network | 22 / 374 KB | 18 / 104 KB |
+| Projector, first visit / reload | 357 KB / 357 KB | 129 KB / 8 KB |
+| Driver's page, first visit / reload | 317 KB / 317 KB | 116 KB / 7 KB |
+| Usable table on a slow network (100 ms, 1.5 Mbit/s): first visit / reload | 2.27 s / 2.27 s | 0.93 s / 0.56 s |
+| Usable table, local, CPU slowed four times | 129 ms | 107 ms |
+| Driver's page, script per frame (twelve cars): normal / CPU slowed four times | 0.82 / 1.63 ms | 0.6 / 1.5 ms |
+| Driver's page, memory allocated per frame | 29 KB | 10 KB |
+| Projector, script per frame: normal / CPU slowed four times | 0.48 / 1.61 ms | 0.11 / 0.30 ms |
+| Projector, memory allocated per frame | 30 KB | 3 KB |
+| Server CPU: unchanged poll / a lock / a driver's report / the heaviest request | 0.03 / 0.35 / 0.07 / 3.4 ms | the same |
+| Cloud bundle (wrangler dry run) | 158.2 KiB | 152.3 KiB |
+
+Both race pages held 60 frames a second before and after, at normal speed and with the CPU slowed
+four times. What changed: the Node server sends text gzipped with an ETag made from the file's
+bytes and `cache-control: no-cache`, so a reload is a few bodiless 304s and an updated file is
+never served stale; each page names its modules with `rel="modulepreload"`, so they are fetched
+together; Host Controls and the readouts no longer load the simulation; the projector's tower and
+the driver's instruments are written only when a word changes, a few times a second; the road,
+the cars and the tyre marks are kept as canvas paths and no arrays, objects or strings are made per
+frame (what is still allocated is the browser boxing the numbers handed to the canvas and the
+SVG). The server's work per request was already small and is unchanged. `tests/weight.test.js`
+holds the line: a download budget per page, no race code on a table page, the preload lists, the
+304 and gzip behaviour, the Worker's imports, the cost of a simulation step and the CPU of the
+heaviest request.
 
 **The state.** `{ id, version, settings: { budget, stations }, clock, readout, teams, teamSeq, race,
 recent, seats, sync }`. `sync` is the bookkeeping for linked games and is never sent to a browser:
@@ -1253,6 +1315,17 @@ The suites (`node:test`, no dependencies) cover:
   that slept is), a whole race finishes in the same time with every report accepted by the
   officials however late the answers were heard, and the car ahead is caught at the same moment.
   The game's clock is not set back by a late answer.
+- **Weight** (`tests/weight.test.js`, no browser): a download budget for every page (requests,
+  script, styles); the landing page, the table page and Host Controls load nothing under
+  `public/js/race/`; the race pages name their renderers and download none until one is wanted, and
+  a renderer imports nothing of the network, the input or the page; each page's `modulepreload`
+  links are exactly what its script imports; a static file is sent gzipped, answers 304 to the ETag
+  it was sent with, and is sent again when its bytes change even if its size and time stamp do not;
+  every page crosses the network at under half its written size; a cloud host's bundle reaches only
+  the shared rule modules and names no file system and no timers; one step of the simulation stays
+  under ten microseconds (measured: about a fifth of one); and the heaviest request (a first read
+  of a race just started, which works out autopilot runs) stays under 10 ms of CPU through the
+  cloud adapter (measured: 3 to 4 ms).
 - **A busy machine is slow, not wrong.** The browser tests wait for what they check (the car where
   it should be, a line on the screen) and not for a length of time; a moment that passes, like the
   five lights or a three-second crash, is noted by the page itself; and every wait is given six

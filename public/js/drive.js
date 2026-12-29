@@ -105,13 +105,17 @@ let fieldT = 0
  */
 let renderer = null
 let wanted = false
+/** How many times the picture has failed: after a few it is left off, and the instruments carry on alone. */
+let failures = 0
+const FAILURES_MAX = 3
 function wantRenderer() {
-  if (wanted) return
+  if (wanted || failures >= FAILURES_MAX) return
   wanted = true
   loadRenderer("chase2d")
     .then((mod) => { renderer = mod.create({ road: document.getElementById("road"), mini: document.getElementById("miniMap") }) })
     .catch((err) => {
       wanted = false
+      failures += 1
       console.error("[podium] the driving view could not be loaded", err)
     })
 }
@@ -338,6 +342,7 @@ function show(t, own) {
       console.error("[podium] the driving view stopped drawing", err)
       renderer = null
       wanted = false
+      failures += 1
       wantRenderer()
     }
   }

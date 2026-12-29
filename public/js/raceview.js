@@ -306,7 +306,7 @@ function startLive() {
   sub.dataset.phase = "race"
   sub.textContent = `The ${C.FINALE.race}: ${RACE_LAPS} laps, in the cars the teams built.`
   viewKey = ""
-  live = { startsAt: race.startsAt, renderer, field, lamps: [...lights.children], lights, tower: createTower(towerNode, race.grid), lapLabel, lit: -1, go: null, out: null, towerAt: 0, lastFrame: performance.now(), frame: 0 }
+  live = { startsAt: race.startsAt, renderer, field, lamps: [...lights.children], lights, tower: createTower(towerNode, race.grid), lapLabel, lit: -1, go: null, out: null, towerAt: 0, lastFrame: performance.now(), frame: 0, broken: false }
   live.frame = requestAnimationFrame(liveFrame)
 }
 
@@ -349,7 +349,15 @@ function liveFrame(stamp) {
     scene.frameS = frameS
     scene.t = t
     scene.cars = live.field.cars
-    live.renderer.draw(scene)
+    if (!live.broken) {
+      try {
+        live.renderer.draw(scene)
+      } catch (err) {
+        /* A circuit that cannot be drawn does not take the timing tower with it. */
+        live.broken = true
+        console.error("[podium] the live race view stopped drawing", err)
+      }
+    }
     /* The tower and the lap counter: a few times a second. */
     if (stamp - live.towerAt >= TOWER_MS) {
       live.towerAt = stamp

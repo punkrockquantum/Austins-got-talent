@@ -362,7 +362,7 @@ without being rewritten:
   `Request` into the few members `handle` touches and returns a `Response`. It has no dependencies
   and is tested in plain Node.
 - **Persistence** goes through one seam: `createApp({ store })` with `load()` and `save(state)`. On
-  the laptop the store is the atomic `state.json` (`fileStore` in `server.mjs`), unchanged. In the
+  the laptop the store is the atomic `state.json` (`fileStore` in `server/node.mjs`), unchanged. In the
   cloud it is the Durable Object's own storage (`cloud/store.mjs`): read once when the object wakes,
   written inside every request that changes the game. Cloudflare holds a response until its write is
   durable, so an eviction at any moment loses nothing, and there is no shutdown hook to rely on.

@@ -346,13 +346,11 @@ const FIX_LABEL = { basic: "Fix in 72 h: parts by post", nbd: "Fix next day", "4
 function oemScene(root) {
   root.append(s("rect", { x: 6, y: 6, width: 788, height: 228, rx: 16, class: "sky" }))
   const rack = s("g", { class: "oem-rack", transform: "translate(40 24)" }, s("rect", { x: 0, y: 0, width: 230, height: 196, rx: 6, class: "rack-box" }))
-  const slots = Array.from({ length: 8 }, (_, i) => {
-    const g = s("g", { class: "slot", transform: `translate(10 ${10 + i * 22})`, style: `--i:${i}` },
+  for (let i = 0; i < 8; i++) {
+    rack.append(s("g", { class: "slot", transform: `translate(10 ${10 + i * 22})`, style: `--i:${i}` },
       s("rect", { x: 0, y: 0, width: 210, height: 18, rx: 3, class: "srv-old" }),
-      s("rect", { x: 0, y: 0, width: 210, height: 18, rx: 3, class: "srv-new" }))
-    rack.append(g)
-    return g
-  })
+      s("rect", { x: 0, y: 0, width: 210, height: 18, rx: 3, class: "srv-new" })))
+  }
   const hwText = text(155, 236, "", { class: "place-text", "text-anchor": "middle" })
   const perfTrack = s("rect", { x: 300, y: 34, width: 280, height: 16, rx: 8, class: "meter-track" })
   const perfFill = s("rect", { x: 300, y: 34, height: 16, rx: 8, class: "meter-fill" })

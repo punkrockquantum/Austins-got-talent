@@ -1,4 +1,4 @@
-# The Dockerfile copies only package.json, server.mjs, public/ and the entrypoint. This list keeps
+# The Dockerfile copies only package.json, server.mjs, server/, public/ and the entrypoint. This list keeps
 # everything else, above all data/ (the saved game and its logs), out of the build context.
 .git
 .gitignore
