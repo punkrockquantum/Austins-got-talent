@@ -469,7 +469,7 @@ test("on a linked computer the event is run from the main host: its own timer, t
   const a = await laptop(net, { host: "" })
   assert.deepEqual([a.info().status, a.info().host, a.info().editable], ["off", "", true])
   assert.equal(linkWords(a.info()).text, "Not linked: results stay on this computer")
-  assert.equal(a.lines[0], "Not linked: results stay on this computer. This game is played on this computer only. To send its results to a main host, the organiser sets the main host's address in Host controls.")
+  assert.equal(a.lines[0], "Not linked: results stay on this computer. This game is on its own, not part of a linked event. To send its results to a main host, the organiser sets the main host's address in Host controls.")
   assert.equal(a.app.link.outbox(), null)
   const before = net.calls.length
   await a.sync()
