@@ -124,20 +124,29 @@ const FAILURES_MAX = 3
 const picture = createPicture({
   view: "driver", host: view, calm, touch: () => input.touch,
   changed(p) {
-    nodes.viewSwitch.classList.toggle("hidden", !p.available)
-    setText(nodes.viewSwitch, p.choice === "2d" ? "3D view" : "2D view")
+    setText(nodes.viewSwitch, switchWord(p))
     nodes.viewSwitch.title = p.why
     const menu = document.getElementById("pictureChoice")
     if (menu && p.available && menu.value !== p.choice) menu.value = p.choice
   },
 })
+/** The 3D view was wanted and is not shown: it stopped, or could not keep up. */
+const gaveUp = (p) => p.choice !== "2d" && p.state === "flat" && p.why !== ""
+/** The button always says where the picture stands: a flat view with no word about it looks like a fault. */
+function switchWord(p) {
+  if (!p.available) return "3D is off: why?"
+  if (gaveUp(p)) return "Try 3D again"
+  return p.choice === "2d" ? "3D view" : "2D view"
+}
 let lastThree = "auto"
 nodes.viewSwitch.addEventListener("click", () => {
+  if (!picture.available) return picture.explain()
+  if (gaveUp(picture)) return picture.choose(picture.choice)
   if (picture.choice !== "2d") lastThree = picture.choice
-  picture.choose(picture.choice === "2d" ? lastThree : "2d")
+  return picture.choose(picture.choice === "2d" ? lastThree : "2d")
 })
-nodes.viewSwitch.classList.toggle("hidden", !picture.available)
-setText(nodes.viewSwitch, picture.choice === "2d" ? "3D view" : "2D view")
+nodes.viewSwitch.classList.remove("hidden")
+setText(nodes.viewSwitch, switchWord(picture))
 
 function wantRenderer() {
   picture.start()

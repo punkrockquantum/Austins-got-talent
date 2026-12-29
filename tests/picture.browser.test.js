@@ -23,6 +23,7 @@ import { LIMITS } from "../public/js/race/world.js"
 import { findChrome, launchChrome, PATIENCE } from "./helpers/chrome.js"
 
 const skip = findChrome() ? false : "Chrome is not installed (set PODIUM_CHROME)"
+const NO_WEBGL2_WORDS = "This browser cannot draw the 3D view (it has no WebGL2), so it shows the flat view. Try Chrome or Safari, with hardware acceleration on."
 const NO_WEBGL = "this machine's Chrome has no WebGL2, even in software: the 3D view's drawing was NOT tested here (the flat view and the fallback were)"
 /** Chrome's own software renderer: the same picture on any machine, with or without a graphics card. */
 const SOFTWARE_GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -368,13 +369,18 @@ test("a browser with no WebGL: the flat view on both pages, the menu says why, n
       const seen = await picture(page, view)
       assert.deepEqual([seen.available, seen.level, seen.stats], [false, "2d", null], `${view}: no WebGL2, so the flat view`)
       assert.match(seen.why, /no WebGL2/)
-      assert.deepEqual(await page.evaluate(`(() => { const menu = document.getElementById("pictureChoice"); return [menu.value, menu.disabled, menu.title] })()`), ["2d", true, "This browser has no WebGL2, so it shows the flat view."], `${view}: the menu shows it and says why`)
+      assert.deepEqual(await page.evaluate(`(() => { const menu = document.getElementById("pictureChoice"); return [menu.value, menu.disabled, menu.title] })()`), ["2d", true, NO_WEBGL2_WORDS], `${view}: the menu shows it and says why`)
       const fetched = await page.evaluate(`performance.getEntriesByType("resource").map((r) => new URL(r.name).pathname)`)
       for (const url of fetched) assert.ok(!/vendor|render3d|scene3d|car3d|post3d|textures3d|world\.js/.test(url), `${view}: ${url} is not downloaded`)
     }
-    assert.equal(await driver.evaluate(`document.getElementById("viewSwitch").classList.contains("hidden")`), true, "no switch to a view that cannot be shown")
     await driver.click("#practise")
     await driver.waitFor(`document.body.classList.contains("driving") && Number.isFinite(Number(document.getElementById("driveView").dataset.dist))`, 8000, "practice in the flat view")
+    /* A flat picture is never left unexplained: the button says 3D is off, and a tap says why, on the screen. */
+    const NOTE = `document.querySelector("#driveView .picture-note")`
+    assert.deepEqual(await driver.evaluate(`(() => { const b = document.getElementById("viewSwitch"); const r = b.getBoundingClientRect(); return [b.textContent, r.width > 40 && r.height > 20] })()`), ["3D is off: why?", true], "the button is there and says so")
+    await driver.evaluate(`(${NOTE}.classList.add("hidden"), ${NOTE}.textContent = "")`)
+    await driver.click("#viewSwitch")
+    assert.deepEqual(await driver.evaluate(`[${NOTE}.classList.contains("hidden"), ${NOTE}.textContent]`), [false, NO_WEBGL2_WORDS], "a tap gives the reason in words")
     await post("/api/host/race", {}, DEFAULT_PINS.host)
     clock({ lightsIn: 1 })
     await projector.waitFor(`document.querySelectorAll("#timingTower [data-team]").length === 12 && !document.getElementById("trackPanel").classList.contains("three")`, LONG, "the race on the flat map")

@@ -1130,7 +1130,8 @@ canvas.world3d { display: none; }
 .drive-view.three canvas.world3d { display: block; }
 .drive-view.three #road { visibility: hidden; }
 .view-switch { position: absolute; left: 12px; top: calc(146px + env(safe-area-inset-top, 0px)); background: rgba(8, 10, 14, 0.85); }
-.picture-note { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(8, 10, 14, 0.8); font-size: 14px; font-weight: 700; color: #e5e7eb; z-index: 2; pointer-events: none; white-space: nowrap; }
+.picture-note { position: absolute; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(8, 10, 14, 0.8); font-size: 14px; font-weight: 700; color: #e5e7eb; z-index: 2; pointer-events: none; width: max-content; max-width: min(92%, 640px); text-align: center; }
+.picture-note { border-radius: 14px; }
 .stage3d { display: none; position: relative; }
 .track-panel.three .stage3d { display: block; }
 .stage3d canvas.world3d { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); background: #0b0d12; }

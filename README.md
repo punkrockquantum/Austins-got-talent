@@ -821,6 +821,12 @@ when a device cannot hold its frame rate even on the lowest level. The driver ha
 **2D view** / **3D view** button on the driving view; both race pages have a **Picture** menu
 (3D automatic, high, medium, low, or Flat 2D). Either choice is remembered on that device.
 
+**A flat picture always says why.** When the 3D view is wanted and not shown, a line over the
+picture gives the reason for a few seconds, and the driver's button reads **3D is off: why?** (this
+browser has no WebGL2: a tap says so again) or **Try 3D again** (it stopped, or could not keep up).
+A browser built into another program (an editor's preview pane, for example) often has no WebGL2:
+open the page in Chrome or Safari instead.
+
 **It is on by default**, on automatic. It has been drawn and read back in headless Chrome with
 software rendering, and its draw calls, triangles, passes and texture memory counted; it has
 **not** been run on a real graphics card or a real iPad. Try it on the projector's laptop and one
