@@ -402,7 +402,7 @@ function start() {
     patchSlot(document.getElementById("hubRace"), JSON.stringify([tables.map(tileKey), Boolean(team.entered), Boolean(state.seats?.[team.id]), raced, finished, s.done, mainHostOf(state), mainHostUp(state)]), () => hubRace(team, s))
     patchSlot(document.getElementById("hubTiles"), JSON.stringify(tables.map(tileKey)), () => tables.map((t) => {
       const st = C.byId(C.STATIONS, t.station)
-      return el("button", { class: `hub-tile${t.finished ? " done" : ""}`, "data-station": st.id, style: `--c:${st.color}`, onclick: () => show(st.id) },
+      return el("button", { class: `hub-tile${t.finished ? " done" : ""}${t.blown ? " blown" : ""}`, "data-station": st.id, style: `--c:${st.color}`, onclick: () => show(st.id) },
         el("div", { class: "hub-tile-head" }, el("b", {}, st.name), t.finished ? miniFit(t.fit, { status: t.state, size: 40, title: `FIT ${t.fit}` }) : null),
         el("span", { class: "hub-tile-status" }, statusWords(t)),
         t.upgrade ? el("span", { class: "upgrade-tag" }, C.upgradeLabel(t.upgrade)) : null,

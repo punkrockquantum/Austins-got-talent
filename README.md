@@ -1140,6 +1140,17 @@ The suites (`node:test`, no dependencies) cover:
   it at 40), at least two in-zone answers per table inside the caps, the standard setup out of the
   zone everywhere, the budget level moving the cap lines, finished tables and upgrades in the team
   total, the closest better setup, and What we learned.
+- **Tables** (`tests/tables.test.js`, `tests/tables.browser.test.js`): before the verdict nothing
+  depends on the customer's setup as it stands, proved by running the same code on a copy of the
+  game whose standard setup is a different one (every outlook at none, one and two locks, every
+  brief and every order identical; and in Chrome the rendered brief, dials, board, scene, "Are you
+  sure?" and hub identical, attribute for attribute, with no word or marker for what is in use); the
+  shuffle (stable per team, different between teams, the best and the standard setting in each
+  position about a third of the time over 3,000 teams); the budget rule (the penalty, the
+  clawback, the order of play, the last table, the budget level, and the enumeration that every
+  table keeps an in-zone answer on its most reduced caps at every level); a blown budget against
+  its clean twin on the ladder and in the car; linked computers adopting the main host's reduced
+  caps; a game saved by the previous version; and a blown budget on every screen.
 - **Race** (no browser, no server): the circuit as a road with a width, and the racing line (kept
   as data, checked against the function that works it out); the physics (a fixed step, the same
   hands giving the same race to the last digit, a lap completes, three laps in 90–120 s); steering
