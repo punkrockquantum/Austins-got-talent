@@ -79,12 +79,12 @@ export const STATIONS = [
     architect: "OEM Solutions Architect",
     problem: "Refresh the hardware this season without blowing the CapEx envelope or the yearly cost cap.",
     today: "Last-generation servers bought outright from the incumbent, with basic support.",
-    looking: "Twice today's performance, on site before the first race, fixed fast, inside both caps.",
+    looking: "Twice the old servers' performance, on site before the first race, fixed fast, inside both caps.",
     caps: { capex: 3_400_000, opex: 1_900_000 },
     rules: "Anything bought outright is CapEx; anything paid monthly or yearly is OpEx under the cost cap.",
     question: "When a customer says budget is the blocker, how would you use leasing or as-a-service to get new hardware on site in time?",
     targets: [
-      { id: "perf", name: "Performance vs today", kind: "min", target: 2, lo: 1, hi: 3.5, fmt: fmtX, zone: "2.0× or more", card: "2.0× performance or more", miss: "Not enough performance over today's kit" },
+      { id: "perf", name: "Performance vs the old servers", kind: "min", target: 2, lo: 1, hi: 3.5, fmt: fmtX, zone: "2.0× or more", card: "2.0× the old servers' performance or more", miss: "Not enough performance over the old servers" },
       { id: "fix", name: "Race-weekend fix time", kind: "max", target: 4, lo: 0, hi: 72, fmt: fmtH, zone: "4 hours or less", card: "Fixed in 4 hours or less", miss: "A failed node would wait too long for a fix" },
       { id: "lead", name: "Delivery lead time", kind: "max", target: 12, lo: 0, hi: 24, fmt: fmtWk, zone: "12 weeks or less", card: "Delivered in 12 weeks or less", miss: "The hardware would arrive after the first race" },
     ],
@@ -151,8 +151,10 @@ export const RETIRED_STATIONS = { ai: "AI & strategy", storage: "Storage", gover
  * `fact` gives its figures, so a team can compare settings without a brief; neither judges the
  * setting. `as` is how the verdict names it ("a private cross-connect would fix that").
  *
- * `today` is the customer's standard setup: the model scores unlocked dials on it, and no screen
- * marks it. Settings are listed in a plain order (cost, size or kind), not best first.
+ * `today` is the customer's standard setup: a table that is not finished counts as it, and the
+ * verdict compares a finished table with it. Before the verdict nothing a team can see depends on
+ * it: no name, id, figure or marker says which setting it is. Each team sees a dial's settings in
+ * its own order (model.js, optionOrder); the order here is only the catalog's.
  */
 const opt = (id, name, text, fact, as, data = {}) => ({ id, name, text, fact, as, ...data })
 
@@ -194,12 +196,12 @@ export const DECISIONS = [
 
   /* OEMs */
   {
-    id: "vendor", station: "oem", name: "Hardware", today: "incumbent",
+    id: "vendor", station: "oem", name: "Hardware", today: "lastgen",
     what: "Which systems the team buys. The price is the list price, before you choose how to pay.",
     why: "Newer hardware runs more simulations per dollar, but only if it arrives in time.",
     how: "OEMs offer current-generation systems with delivery slots booked ahead of the season.",
     options: [
-      opt("incumbent", "Last-generation servers", "The previous server generation, in stock at the supplier.", "$2.4M · 1.4× · 4 weeks", "last-generation servers", { price: 2_400_000, perf: 1.4, lead: 4, aas: false }),
+      opt("lastgen", "Last-generation servers", "The previous server generation, in stock at the supplier.", "$2.4M · 1.4× · 4 weeks", "last-generation servers", { price: 2_400_000, perf: 1.4, lead: 4, aas: false }),
       opt("tier1", "Dell, HPE or Lenovo", "The latest server generation from a tier-one OEM.", "$4.0M · 2.2× · 10 weeks (4 as-a-service)", "current-generation Dell, HPE or Lenovo servers", { price: 4_000_000, perf: 2.2, lead: 10, aasLead: 4, aas: true }),
       opt("dgx", "NVIDIA DGX, newest", "The newest GPU systems.", "$6.5M · 3.2× · 18 weeks", "NVIDIA DGX", { price: 6_500_000, perf: 3.2, lead: 18, aas: false }),
     ],
@@ -235,7 +237,7 @@ export const DECISIONS = [
     how: "A colo near the factory provides N+1 power and cooling as a monthly service.",
     options: [
       opt("cheap", "Cheap-power region", "A remote hall on one grid feed.", "$900 per kW a year · 2,000 kW supply", "the cheap-power region", { capex: 0, kwPrice: 900, siteKW: 2000, pueAdd: -0.05, nplus1: false, fia: "4.1", fiaText: "FIA 4.1: race-critical infrastructure needs N+1 power and cooling." }),
-      opt("factory", "Factory server room", "The room at the factory, on one power feed.", "$1,500 per kW a year · 300 kW supply · $300k fit-out", "the factory server room", { capex: 300_000, kwPrice: 1500, siteKW: 300, pueAdd: 0.1, nplus1: false, fia: "4.1", fiaText: "FIA 4.1: race-critical infrastructure needs N+1 power and cooling." }),
+      opt("factory", "Factory server room", "A server room at the factory, on one power feed.", "$1,500 per kW a year · 300 kW supply · $300k fit-out", "the factory server room", { capex: 300_000, kwPrice: 1500, siteKW: 300, pueAdd: 0.1, nplus1: false, fia: "4.1", fiaText: "FIA 4.1: race-critical infrastructure needs N+1 power and cooling." }),
       opt("colo", "Colo near the factory", "A colocation hall 30 km away with N+1 power.", "$1,900 per kW a year · 1,500 kW supply", "a colo near the factory", { capex: 0, kwPrice: 1900, siteKW: 1500, pueAdd: 0, nplus1: true }),
     ],
   },
@@ -251,13 +253,13 @@ export const DECISIONS = [
     ],
   },
   {
-    id: "power", station: "dc", name: "Power setting", today: "standard",
+    id: "power", station: "dc", name: "Power setting", today: "rated",
     what: "How hard the chips run. It changes the kW the site must power and cool.",
     why: "Running chips harder needs more power and cooling, and costs more every year.",
     how: "Providers meter power per rack, so a power cap turns straight into a lower bill.",
     options: [
       opt("cap85", "Capped at 85%", "Chips capped at 85% power: about 4% slower.", "The cluster needs 340 kW", "an 85% power cap", { needMult: 0.85, speed: 0.96 }),
-      opt("standard", "Standard", "Chips at their standard power limit.", "The cluster needs 400 kW", "the standard power limit", { needMult: 1, speed: 1 }),
+      opt("rated", "Rated power", "Chips at their rated power limit.", "The cluster needs 400 kW", "the rated power limit", { needMult: 1, speed: 1 }),
       opt("boost", "Max boost", "Chips unlocked to 110% power: about 5% faster.", "The cluster needs 440 kW", "max boost", { needMult: 1.1, speed: 1.05 }),
     ],
   },
@@ -303,6 +305,12 @@ export const decisionsFor = (stationId) => DECISIONS.filter((d) => d.station ===
 /** The standard setup (what the customer has today): a table that is not finished counts as this. */
 export const BASELINE_CHOICES = Object.fromEntries(DECISIONS.map((d) => [d.id, d.today]))
 export const validChoice = (id, value) => Boolean(decision(id)?.options.some((o) => o.id === value))
+/**
+ * Settings whose id changed (the old ids hinted at the standard setup): a game saved, or a change
+ * queued, by an earlier version is read through this.
+ */
+const RENAMED_OPTIONS = { vendor: { incumbent: "lastgen" }, power: { standard: "rated" } }
+export const currentOption = (id, value) => RENAMED_OPTIONS[id]?.[value] || value
 /** One in-zone answer per table at the Standard budget (the tests). */
 export const REFERENCE_BUILD = {
   link: "redundant", path: "crossconnect", garage: "umbilical",

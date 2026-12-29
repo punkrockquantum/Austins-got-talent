@@ -1,19 +1,22 @@
 /**
  * The team's screen, on a table iPad or any other device. Choose or add your team, then:
  * the team hub (who you are, the four tables, your seconds and position, what is next), and one
- * screen per table: the mission card, three one-shot choices, and the verdict the moment the third
- * one locks. Polling patches the page in place: it never rebuilds a view or moves the scroll.
+ * screen per table: the brief first, then the mission card and three choices, each confirmed
+ * before it locks ("Are you sure?"), and the verdict the moment the third one locks. Before the
+ * verdict nothing here is worked out from the customer's setup today, so nothing gives it away.
+ * Polling patches the page in place: it never rebuilds a view or moves the scroll.
  */
 import * as C from "/js/catalog.js"
 import { createBoard, miniFit, verdictWord, fitTone } from "/js/board.js"
 import { sceneThumb } from "/js/scene.js"
 import { briefView } from "/js/briefview.js"
-import { lockedDials, tableResult, standings, betterSetup, millions } from "/js/model.js"
+import { BUDGET_RULE } from "/js/briefs.js"
+import { lockedDials, tableResult, standings, betterSetup, boardFor, secondsText, millions } from "/js/model.js"
 import { phaseOf, phaseInfo, phaseRemainingMs } from "/js/session.js"
 import { carFor } from "/js/car.js"
 import { carBars } from "/js/carview.js"
 import { carIcon, carMark } from "/js/f1car.js"
-import { el, clock, post, watchState, gameClock, installErrorLogging, instructionsButton, confirmDialog, qrImage, WORDS, button, stateBanner, patchSlot, replaceKeepingScroll, setText, mainHostOf, mainHostUp, hostLabel } from "/js/ui.js"
+import { el, clock, post, watchState, gameClock, installErrorLogging, instructionsButton, confirmDialog, confirmLock, qrImage, WORDS, button, stateBanner, patchSlot, replaceKeepingScroll, setText, mainHostOf, mainHostUp, hostLabel } from "/js/ui.js"
 
 installErrorLogging("table")
 
@@ -56,8 +59,19 @@ function start() {
   try { remembered = JSON.parse(sessionStorage.getItem(KEY) || "null") } catch { remembered = null }
   /** The table on screen, or null for the team hub. A table iPad opens on its own table. */
   let open = home?.id || null
-  /** Dials tapped but not yet confirmed by the server (dial id → option id). */
+  /** Choices the team has confirmed that the server has not answered yet (dial id → option id). */
   let pending = {}
+  /** True while "Are you sure?" is on screen: a second tap on a setting opens nothing. */
+  let asking = false
+  /**
+   * The briefs this device has shown: the first time a team opens a table here it sees the brief,
+   * then the choices. Kept for this game on this device only (the server is not told: see the
+   * README), so a reload does not show it again.
+   */
+  const BRIEFS_KEY = "podium-briefs"
+  let briefsSeen = { game: "", keys: [] }
+  try { briefsSeen = { game: "", keys: [], ...JSON.parse(localStorage.getItem(BRIEFS_KEY) || "{}") } } catch { /* private mode: the brief shows once per page load */ }
+  if (!Array.isArray(briefsSeen.keys)) briefsSeen.keys = []
   /** The structural key of what is on screen: the page is rebuilt only when it changes. */
   let shape = ""
   /** The live board of the open table, kept across polls so needles animate instead of jumping. */
@@ -94,6 +108,15 @@ function start() {
     render()
   })
 
+  const briefKey = (team, stationId) => `${team.id}|${stationId}`
+  /** The brief comes first at a table this team has not opened here and has locked nothing at, while play is open. */
+  const briefDue = (team, stationId) => !phaseReason() && !lockedDials(team, stationId).length && !(briefsSeen.game === state.id && briefsSeen.keys.includes(briefKey(team, stationId)))
+  function briefRead(team, stationId) {
+    if (briefsSeen.game !== state.id) briefsSeen = { game: state.id, keys: [] }
+    if (!briefsSeen.keys.includes(briefKey(team, stationId))) briefsSeen.keys = [...briefsSeen.keys, briefKey(team, stationId)].slice(-200)
+    try { localStorage.setItem(BRIEFS_KEY, JSON.stringify(briefsSeen)) } catch { /* private mode */ }
+  }
+
   function forgetTeam() {
     teamId = ""
     pending = {}
@@ -129,10 +152,17 @@ function start() {
 
   const budget = () => state.settings.budget || C.DEFAULT_BUDGET
   const inPlay = () => state.settings.stations.map((id) => C.byId(C.STATIONS, id)).filter(Boolean)
-  const choicesNow = (team) => ({ ...team.choices, ...pending })
-  /** The dials this team has locked at the open table, counting taps the server has not confirmed yet. */
-  const chosenDials = (team) => [...new Set([...lockedDials(team, open), ...Object.keys(pending)])]
+  /** The settings this team has locked at the open table (dial → setting), counting choices the server has not answered yet. */
+  const lockedNow = (team) => Object.fromEntries(C.decisionsFor(open).map((d) => [d.id, team.choices[d.id] ?? pending[d.id]]).filter(([, v]) => v !== undefined))
   const money = (v) => (v >= 1e6 ? millions(v) : `$${Math.round(v / 1e3)}k`)
+  /** This team's result at one table, on the caps its own overspending has left it. */
+  const resultAt = (team, stationId) => tableResult(team, stationId, budget(), state.settings.stations)
+  const stationName = (id) => C.byId(C.STATIONS, id).name
+  /** "$300k of CapEx and $20k of yearly OpEx": the amounts of a cut or an overspend, leaving out a zero. */
+  const amounts = (x) => [x.capex > 0 ? `${money(x.capex)} of CapEx` : "", x.opex > 0 ? `${money(x.opex)} of yearly OpEx` : ""].filter(Boolean).join(" and ")
+  const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] || "")
+  /** "Budget reduced by $300k of CapEx after the overspend at OEMs." for a table whose caps were cut, or "". */
+  const cutWords = (cut) => (cut && (cut.capex > 0 || cut.opex > 0) ? `Budget reduced by ${amounts(cut)} after the overspend at ${listOf(cut.from.map((f) => stationName(f.station)))}.` : "")
 
   /** Why dials are closed right now, or null. Play is open, timed or not, until time is up, the race starts, or this team enters it. */
   function phaseReason() {
@@ -184,10 +214,11 @@ function start() {
   /** A table's status in a few words: Not started, 1 of 3, 2 of 3, or done with its seconds. */
   function statusWords(t) {
     if (!t.finished) return t.locked ? `${t.locked} of ${t.of}` : WORDS.notStarted
+    if (t.blown) return `${secondsText(t.seconds)} · ${WORDS.budgetBlown.toLowerCase()}`
     return t.board.allowed ? `${WORDS.done} · ${t.seconds.toFixed(2)} s` : `${WORDS.done} · ${WORDS.notAllowed.toLowerCase()}`
   }
 
-  const tileKey = (t) => [t.station, t.locked, t.finished, t.seconds, t.fit, t.state, t.upgrade?.id]
+  const tileKey = (t) => [t.station, t.locked, t.finished, t.seconds, t.fit, t.state, t.upgrade?.id, t.cut.capex, t.cut.opex, Boolean(t.blown)]
 
   /* ------------------------------------------------------------ the strip: the hub in one line, on top of every table */
 
@@ -205,10 +236,10 @@ function start() {
       el("button", { class: "strip-team", id: "stripHub", title: WORDS.teamHub, onclick: () => show(null) }, el("i", { style: `background:${team.color}` }), el("b", {}, team.name)),
       el("div", { class: "strip-tiles" }, tables.map((t) => {
         const st = C.byId(C.STATIONS, t.station)
-        return el("button", { class: `strip-tile${t.station === open ? " on" : ""}${t.finished ? " done" : ""}`, "data-station": t.station, style: `--c:${st.color}`, onclick: () => show(t.station) },
+        return el("button", { class: `strip-tile${t.station === open ? " on" : ""}${t.finished ? " done" : ""}${t.blown ? " blown" : ""}`, "data-station": t.station, style: `--c:${st.color}`, onclick: () => show(t.station) },
           el("b", {}, st.name), el("span", {}, statusWords(t)))
       })),
-      el("div", { class: "strip-total" }, el("b", {}, `${s.seconds.toFixed(2)} s`), el("span", {}, `P${s.position} of ${s.of}`)),
+      el("div", { class: `strip-total${s.seconds < 0 ? " down" : ""}` }, el("b", {}, secondsText(s.seconds)), el("span", {}, `P${s.position} of ${s.of}`)),
       el("button", { class: "btn small-btn quiet", id: "switchTeam", onclick: switchTeam }, WORDS.switchTeam),
     ]) && measureBars()
   }
@@ -242,7 +273,7 @@ function start() {
       return el("div", { class: "team-grid", id: "teamGrid" }, state.teams.map((t) => {
         const r = rows.find((x) => x.team.id === t.id)
         return el("button", { class: "team-button", "data-team": t.id, onclick: () => chooseTeam(t.id) }, el("i", { style: `background:${t.color}` }), el("b", {}, t.name),
-          el("span", {}, r.done ? `${r.done} of ${state.settings.stations.length} tables done · ${r.seconds.toFixed(2)} s` : "No table finished yet"))
+          el("span", {}, r.done ? `${r.done} of ${state.settings.stations.length} tables done · ${secondsText(r.seconds)}` : "No table finished yet"))
       }))
     })
     const full = state.teams.length >= C.MAX_TEAMS
@@ -296,7 +327,7 @@ function start() {
   }
 
   function renderHub() {
-    return [el("div", { id: "bannerSlot" }), el("section", { class: "panel hub", id: "hub" }, el("div", { id: "hubHead" }), el("div", { id: "hubNext" }), el("div", { id: "hubRace" }), el("div", { class: "hub-tiles", id: "hubTiles" }))]
+    return [el("div", { id: "bannerSlot" }), el("section", { class: "panel hub", id: "hub" }, el("div", { id: "hubHead" }), el("div", { id: "hubBudget" }), el("div", { id: "hubNext" }), el("div", { id: "hubRace" }), el("div", { class: "hub-tiles", id: "hubTiles" }))]
   }
 
   /** Enter the race: one confirmation, then the car is locked. The team decides when it has done as many tables as it can. */
@@ -352,9 +383,15 @@ function start() {
       el("div", { class: "hub-team" }, el("i", { style: `background:${team.color}` }), el("h2", { id: "hubTeam" }, team.name),
         el("button", { class: "btn small-btn quiet", id: "switchTeam", onclick: switchTeam }, WORDS.switchTeam)),
       el("div", { class: "hub-stats" },
-        el("div", { class: "hub-stat big" }, el("b", { id: "hubSeconds" }, `${s.seconds.toFixed(2)} s`), el("span", {}, "found per lap")),
+        el("div", { class: `hub-stat big${s.seconds < 0 ? " down" : ""}` }, el("b", { id: "hubSeconds" }, secondsText(s.seconds)), el("span", {}, s.seconds < 0 ? "per lap, in budget penalties" : "found per lap")),
         el("div", { class: "hub-stat" }, el("b", { id: "hubPosition" }, `P${s.position}`), el("span", {}, `of ${s.of} team${s.of === 1 ? "" : "s"}`)),
         el("div", { class: "hub-stat" }, el("b", { id: "hubDone" }, `${s.done} of ${tables.length}`), el("span", {}, "tables done")))))
+    /* A blown budget, said before the team walks to its next table: what it cost, and which tables have less to spend. */
+    const blown = tables.filter((t) => t.blown)
+    const reduced = tables.filter((t) => !t.finished && (t.cut.capex > 0 || t.cut.opex > 0))
+    patchSlot(document.getElementById("hubBudget"), JSON.stringify([blown.map((t) => [t.station, t.blown.penalty]), reduced.map((t) => [t.station, t.cut.capex, t.cut.opex])]), () => (blown.length ? el("div", { class: "hub-budget", id: "hubBudgetNote", role: "status" },
+      el("b", {}, `${WORDS.budgetBlown} at ${listOf(blown.map((t) => stationName(t.station)))}: ${blown.reduce((sum, t) => sum + t.blown.penalty, 0).toFixed(2)} s time penalty per lap.`),
+      reduced.length ? el("span", {}, `Less to spend at ${listOf(reduced.map((t) => `${stationName(t.station)} (${amounts(t.cut)} less)`))}.`) : el("span", {}, "No table left to take the overspend from.")) : null))
     const next = phaseReason() ? null : nextTable(s)
     const finished = Boolean(state.race?.result)
     patchSlot(document.getElementById("hubNext"), JSON.stringify([next?.station, next?.locked, raced, finished, Boolean(phaseReason()), Boolean(team.entered), s.done]), () => {
@@ -371,44 +408,113 @@ function start() {
         el("div", { class: "hub-tile-head" }, el("b", {}, st.name), t.finished ? miniFit(t.fit, { status: t.state, size: 40, title: `FIT ${t.fit}` }) : null),
         el("span", { class: "hub-tile-status" }, statusWords(t)),
         t.upgrade ? el("span", { class: "upgrade-tag" }, C.upgradeLabel(t.upgrade)) : null,
+        !t.finished && cutWords(t.cut) ? el("span", { class: "budget-tag", "data-cut": st.id }, cutWords(t.cut)) : null,
         el("span", { class: "hub-tile-problem" }, st.problem))
     }))
   }
 
-  /* ------------------------------------------------------------ the table: mission card, three taps */
+  /* ------------------------------------------------------------ the table: the brief first, then the mission card and three confirmed choices */
 
-  /** The brief, in a drawer over the page: optional reading that never navigates away or moves the page. */
-  function openHint(stationId) {
-    document.getElementById("hintDrawer")?.remove()
-    const close = () => document.getElementById("hintDrawer")?.remove()
-    document.body.append(el("div", { id: "hintDrawer", class: "drawer-back", onclick: (e) => e.target.id === "hintDrawer" && close() },
-      el("div", { class: "drawer hint-drawer", role: "dialog", "aria-modal": "true", "aria-label": "Hint" },
-        el("button", { class: "btn primary", id: "hintClose", onclick: close }, "Close the hint"),
-        briefView(stationId, { compact: true }))))
+  /** The brief as this team reads it: each decision's settings in the order its dials show them, and the caps as they stand for it. */
+  const teamBrief = (team, stationId, compact) => briefView(stationId, { compact, team, budget: budget(), cut: resultAt(team, stationId).cut, reading: true })
+
+  /**
+   * The brief, in a drawer over the page, one tap away at any time: it never navigates away or
+   * moves the page. `decisionId` opens it at the part about that decision (from "Are you sure?").
+   */
+  function openBrief(stationId, decisionId = null, returnTo = null) {
+    const team = currentTeam()
+    if (!team) return
+    document.getElementById("briefDrawer")?.remove()
+    const close = () => {
+      document.removeEventListener("keydown", onKey, true)
+      back.remove()
+      if (returnTo?.isConnected) returnTo.focus({ preventScroll: true })
+    }
+    const onKey = (e) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      close()
+    }
+    const shut = el("button", { class: "btn primary", id: "briefClose", onclick: close }, "Back to the choices")
+    const drawer = el("div", { class: "drawer brief-drawer", role: "dialog", "aria-modal": "true", "aria-label": `${stationName(stationId)} brief` }, shut, teamBrief(team, stationId, true))
+    const back = el("div", { id: "briefDrawer", class: "drawer-back", onclick: (e) => e.target === back && close() }, drawer)
+    document.addEventListener("keydown", onKey, true)
+    document.body.append(back)
+    shut.focus({ preventScroll: true })
+    const part = decisionId ? drawer.querySelector(`.brief-decision[data-decision="${decisionId}"]`) : null
+    if (part) {
+      part.classList.add("here")
+      /* Only the drawer scrolls, to the decision that was tapped: the page under it stays where it is. */
+      drawer.scrollTop = Math.max(0, part.offsetTop - shut.offsetHeight - 28)
+    }
   }
 
-  const hintButton = (stationId) => el("button", { class: "btn small-btn hint-btn", id: "hintBtn", onclick: () => openHint(stationId) }, WORDS.needHint)
+  const briefButton = (stationId) => el("button", { class: "btn small-btn hint-btn", id: "briefBtn", onclick: (e) => openBrief(stationId, null, e.currentTarget) }, WORDS.readBrief)
 
-  /** Three short lines, readable in five seconds: the problem, the targets and the caps. The rules sit under them, small. */
-  function missionCard(station) {
+  /** The first thing a team sees at a table: its brief, and one action to go on to the choices. No timer: reading it is the team's job. */
+  function renderBrief(team, station) {
+    live = null
+    const go = () => {
+      briefRead(team, station.id)
+      render(true)
+      window.scrollTo({ top: 0 })
+    }
+    return [el("div", { id: "bannerSlot" }),
+      el("section", { class: "panel brief-first", id: "briefFirst", "data-station": station.id, style: `--table:${station.color}` },
+        el("p", { class: "brief-first-lead" }, el("b", {}, "Read the brief first."), " Then talk to your Solutions Architect, choose, and confirm."),
+        teamBrief(team, station.id, false),
+        el("div", { class: "brief-go" }, el("button", { class: "btn primary big-btn", id: "briefGo", onclick: go }, WORDS.goToChoices)))]
+  }
+
+  /** Three short lines, readable in five seconds: the problem, the targets and the caps as they stand for this team. Under them, small: the rules, and the budget rule. */
+  function missionCard(team, station) {
+    const cut = resultAt(team, station.id).cut
     const mult = C.budgetFor(budget()).mult
-    const caps = [`CapEx ${money(station.caps.capex * mult)}`, `OpEx ${money(station.caps.opex * mult)} a year`, station.powerLimit].filter(Boolean)
+    const left = (id) => Math.max(0, station.caps[id] * mult - cut[id])
+    const caps = [`CapEx ${money(left("capex"))}`, `OpEx ${money(left("opex"))} a year`, station.powerLimit].filter(Boolean)
     return el("section", { class: "mission", id: "missionCard", style: `--table:${station.color}` },
-      el("div", { class: "mission-head" }, el("span", { class: "problem-tag" }, `${WORDS.mission} · ${station.name}`), hintButton(station.id)),
+      el("div", { class: "mission-head" }, el("span", { class: "problem-tag" }, `${WORDS.mission} · ${station.name}`), briefButton(station.id)),
       el("p", { class: "mission-problem", id: "missionProblem" }, station.problem),
       el("p", { class: "mission-line", id: "missionTargets" }, el("b", {}, "Hit "), station.targets.map((t) => t.card).join(" · ")),
       el("p", { class: "mission-line", id: "missionCaps" }, el("b", {}, "Stay inside "), caps.join(" · ")),
-      el("p", { class: "mission-rules", id: "missionRules" }, station.rules))
+      cutWords(cut) ? el("p", { class: "mission-cut", id: "missionCut", role: "status" }, cutWords(cut)) : null,
+      el("p", { class: "mission-rules", id: "missionRules" }, station.rules),
+      el("p", { class: "mission-rules", id: "missionBudget" }, BUDGET_RULE))
   }
 
-  function turn(decisionId, value) {
+  /**
+   * A setting was tapped. Nothing locks yet: "Are you sure?" opens, naming the decision and the
+   * setting. Back to the brief opens the brief at that decision; Lock it in locks it; anything
+   * else closes the sheet and leaves the dial as it was.
+   */
+  async function turn(decisionId, value, button) {
     const team = currentTeam()
     const reason = phaseReason()
-    if (!team || !open) return
+    if (!team || !open || asking) return
     if (reason) return toast(reason[0])
     if (team.choices[decisionId] !== undefined || pending[decisionId] !== undefined) return
     const station = open
-    /* A lock can add a line above the dials (a cap that is now over, an FIA rule that is now broken). The dial that was tapped stays exactly where the finger is: the page scrolls by whatever was added. */
+    const d = C.decision(decisionId)
+    asking = true
+    let answer = null
+    try {
+      answer = await confirmLock({ station: C.byId(C.STATIONS, station), decision: d, option: d.options.find((o) => o.id === value), returnTo: button })
+    } finally {
+      asking = false
+    }
+    if (answer === "brief") return openBrief(station, decisionId, button)
+    if (answer === "lock") lock(station, decisionId, value)
+  }
+
+  /** The team confirmed: lock the choice. One request per lock; the server refuses a second choice on a locked dial or a finished table. */
+  function lock(station, decisionId, value) {
+    const team = currentTeam()
+    const reason = phaseReason()
+    if (!team || open !== station) return
+    if (reason) return toast(reason[0])
+    if (team.choices[decisionId] !== undefined || pending[decisionId] !== undefined) return
+    /* A lock can add a line above the dials (an FIA rule that is now broken, a cap that is now out of reach). The dial that was tapped stays exactly where it is: the page scrolls by whatever was added. */
     const dial = document.querySelector(`#tableBoard .dial[data-dial="${decisionId}"]`)
     const top = dial?.getBoundingClientRect().top
     pending[decisionId] = value
@@ -432,14 +538,14 @@ function start() {
   /** Move the live board to the team's current locks without rebuilding it. */
   function refreshLive(team) {
     if (!live || live.station !== open) return
-    live.view.update(choicesNow(team), { locked: Boolean(phaseReason()), chosen: chosenDials(team) })
+    live.view.update(lockedNow(team), { closed: Boolean(phaseReason()) })
   }
 
   function renderTable(team, station) {
-    const view = createBoard({ stationId: station.id, budget: budget(), interactive: true, onDial: turn, id: "tableBoard", sticky: true })
+    const view = createBoard({ stationId: station.id, team, budget: budget(), cut: resultAt(team, station.id).cut, onDial: turn, id: "tableBoard", sticky: true })
     live = { view, station: station.id }
     refreshLive(team)
-    return [el("div", { id: "bannerSlot" }), missionCard(station), view.el]
+    return [el("div", { id: "bannerSlot" }), missionCard(team, station), view.el]
   }
 
   /* ------------------------------------------------------------ the verdict: the moment the third choice locks */
@@ -448,33 +554,66 @@ function start() {
 
   /** What would have found more time: the closest better setup, why it matters and how a provider helps. */
   function foundMore(station, board) {
-    const better = betterSetup(station.id, board.choices, budget())
+    const better = betterSetup(station.id, board.choices, budget(), board.cut)
     if (!better) return el("section", { class: "verdict-card more", id: "foundMore" }, el("h3", {}, WORDS.foundMore), el("p", { class: "winning", id: "winningSetup" }, WORDS.winningSetup))
     const first = better.changes[0].decision
     return el("section", { class: "verdict-card more", id: "foundMore" }, el("h3", {}, WORDS.foundMore),
       el("ul", { class: "more-list" }, better.changes.map((c) => el("li", {}, el("b", {}, `${c.decision.name}: ${c.to.name}`), ` instead of ${c.from.name}`))),
-      el("p", {}, `That setup finds ${better.board.seconds.toFixed(2)} s per lap: ${better.gain.toFixed(2)} s more than yours.`),
+      el("p", {}, `That setup finds ${better.board.seconds.toFixed(2)} s per lap: ${better.gain.toFixed(2)} s better than yours.`),
       el("p", { class: "small" }, el("b", {}, "Why it matters: "), first.why),
       el("p", { class: "small" }, el("b", {}, `${WORDS.howProviderHelps}: `), first.how))
   }
 
+  /**
+   * The budget at this table, once it is finished: what an overspend cost here and what it costs
+   * at the team's other tables; and, if an earlier overspend had cut this table's caps, that.
+   */
+  function budgetCard(t) {
+    const lines = []
+    if (cutWords(t.cut)) lines.push(el("p", { id: "verdictCut" }, `You played this table on reduced caps. ${cutWords(t.cut)}`))
+    if (t.blown) {
+      const b = t.blown
+      const worst = [...t.board.caps].filter((c) => c.unit === "$" && c.over > 0).sort((x, y) => y.over / y.full - x.over / x.full)[0]
+      lines.push(el("p", { id: "verdictPenalty" }, el("b", {}, `Here: ${b.penalty.toFixed(2)} s time penalty per lap. `),
+        `You went over by ${amounts(b.over)} (${Math.round((worst.over / worst.full) * 100)}% of the ${worst.name} cap). The penalty runs from 0.10 s for any overspend to 0.30 s at half the cap or more.`))
+      const takers = Object.entries(b.clawed)
+      lines.push(el("p", { id: "verdictClawback" }, el("b", {}, "At your other tables: "),
+        takers.length ? `the overspend comes out of their caps: ${listOf(takers.map(([id, x]) => `${amounts(x)} at ${stationName(id)}`))}.` : "you have no table left to take the overspend from."))
+      if (b.extra > 0) lines.push(el("p", { id: "verdictLost" }, `${amounts(b.lost)} could not be taken from any table, which adds ${b.extra.toFixed(2)} s to the penalty.`))
+    }
+    return lines.length ? el("section", { class: `verdict-card budget${t.blown ? " blown" : ""}`, id: "budgetCard" }, el("h3", {}, t.blown ? WORDS.budgetBlown : "Your budget"), lines) : null
+  }
+
+  /** The comparison with what the customer has today: shown only here, once the table is finished. */
+  function todayCard(station, board) {
+    const today = boardFor(station.id, C.BASELINE_CHOICES, budget())
+    const same = C.decisionsFor(station.id).filter((d) => board.choices[d.id] === d.today)
+    return el("section", { class: "verdict-card today", id: "todayCard" }, el("h3", {}, WORDS.comparedWithToday),
+      el("p", {}, station.today),
+      el("ul", { class: "today-list" }, today.targets.map((x, i) => el("li", {}, `${x.name}: `, el("b", {}, x.display), " today, ", el("b", {}, board.targets[i].display), " with your choices"))),
+      el("p", { class: "small" }, same.length === 3 ? "You kept all three of the customer's settings: nothing changed, so nothing was found."
+        : same.length ? `You kept ${same.length === 1 ? "one" : "two"} of the customer's settings: ${listOf(same.map((d) => `${d.name} (${C.decision(d.id).options.find((o) => o.id === d.today).name})`))}.` : "You changed all three of the customer's settings."))
+  }
+
   function renderVerdict(team, station) {
     live = null
-    const t = tableResult(team, station.id, budget())
+    const t = resultAt(team, station.id)
     const board = t.board
     const tone = fitTone(board.fit, board.status)
     const actions = el("div", { class: "actions verdict-actions fresh", id: "verdictActions" },
-      el("button", { class: "btn primary big-btn", id: "nextTable", onclick: () => show(null) }, WORDS.nextTable), hintButton(station.id))
+      el("button", { class: "btn primary big-btn", id: "nextTable", onclick: () => show(null) }, WORDS.nextTable), briefButton(station.id))
     /* The verdict lands where a finger has just been: its buttons wake up a moment later, so a double tap cannot leave the screen. */
     setTimeout(() => actions.classList.remove("fresh"), 700)
     return [el("div", { id: "bannerSlot" }),
       el("section", { class: `verdict tone-${tone}`, id: "verdict", "data-station": station.id, style: `--table:${station.color}` },
         el("span", { class: "problem-tag" }, `Result · ${station.name}`),
         el("div", { class: "verdict-hero" },
-          el("div", { class: "verdict-seconds" }, el("b", { id: "verdictSeconds" }, board.allowed ? `${board.seconds.toFixed(2)} s` : "0.00 s"), el("span", {}, "found per lap")),
+          el("div", { class: "verdict-seconds" }, el("b", { id: "verdictSeconds" }, secondsText(t.seconds)), el("span", { id: "verdictSecondsLabel" }, t.blown ? "time penalty per lap" : "found per lap")),
           miniFit(board.fit, { status: board.status, size: 108, title: `FIT ${board.fit}` }),
-          el("div", { class: "verdict-words" }, el("b", { class: "verdict-status", id: "verdictStatus" }, verdictWord(board)), el("p", { id: "verdictHeadline" }, board.outcome))),
+          el("div", { class: "verdict-words" }, el("b", { class: "verdict-status", id: "verdictStatus" }, t.blown ? WORDS.budgetBlown : verdictWord(board)),
+            el("p", { id: "verdictHeadline" }, t.blown ? `Over by ${amounts(t.blown.over)}: a time penalty of ${t.blown.penalty.toFixed(2)} s per lap, and less to spend at your other tables.` : board.outcome))),
         el("div", { id: "upgradeSlot" }),
+        budgetCard(t),
         el("div", { class: "verdict-grid" },
           el("section", { class: "verdict-card" }, el("h3", {}, "Your targets"),
             el("ul", { class: "ticks", id: "verdictTargets" },
@@ -484,6 +623,7 @@ function start() {
           el("section", { class: "verdict-card" }, el("h3", {}, "Your three choices"),
             el("ul", { class: "choices", id: "verdictChoices" }, C.decisionsFor(station.id).map((d) => el("li", {}, `${d.name}: `, el("b", {}, d.options.find((o) => o.id === board.choices[d.id]).name)))),
             sceneThumb(board))),
+        todayCard(station, board),
         foundMore(station, board),
         el("section", { class: "verdict-card principle", id: "principle" }, el("h3", {}, WORDS.principle),
           el("p", { class: "principle-why" }, station.lesson.why),
@@ -508,8 +648,8 @@ function start() {
     })
     /* An upgrade that arrives while the team is watching gets a small celebration; one already there on opening does not. */
     if (rebuilt && t.upgrade && had !== undefined) document.getElementById("upgradeEarned")?.classList.add("celebrate")
-    setText(document.getElementById("verdictSeconds"), `${t.seconds.toFixed(2)} s`)
-    setText(document.getElementById("verdictStanding"), `P${s.position} of ${s.of} · ${s.seconds.toFixed(2)} s found per lap · ${s.done} of ${state.settings.stations.length} tables done`)
+    setText(document.getElementById("verdictSeconds"), secondsText(t.seconds))
+    setText(document.getElementById("verdictStanding"), `P${s.position} of ${s.of} · ${secondsText(s.seconds)} ${s.seconds < 0 ? "per lap in budget penalties" : "found per lap"} · ${s.done} of ${state.settings.stations.length} tables done`)
   }
 
   /* ------------------------------------------------------------ render */
@@ -518,8 +658,9 @@ function start() {
    * What decides the page's structure; everything else is patched in place, so polling never moves
    * the page. The timer starting, pausing or being reset is not structure: only play closing is.
    */
-  function shapeOf(team, station, finished) {
-    return JSON.stringify([state.id, team.id, station?.id || "hub", finished, phaseReason()?.[0] || "", budget()])
+  function shapeOf(team, station, view) {
+    const cut = station ? resultAt(team, station.id).cut : null
+    return JSON.stringify([state.id, team.id, team.name, station?.id || "hub", view, phaseReason()?.[0] || "", budget(), cut?.capex, cut?.opex])
   }
 
   function render(force) {
@@ -537,17 +678,18 @@ function start() {
     }
     const station = open ? C.byId(C.STATIONS, open) : null
     const finished = station ? lockedDials(team, station.id).length === C.decisionsFor(station.id).length : false
-    const next = shapeOf(team, station, finished)
+    const kind = !station ? "hub" : finished ? "verdict" : briefDue(team, station.id) ? "brief" : "table"
+    const next = shapeOf(team, station, kind)
     if (force || next !== shape || !document.getElementById("view")) {
       shape = next
       live = null
-      const view = !station ? renderHub() : finished ? renderVerdict(team, station) : renderTable(team, station)
-      replaceKeepingScroll(app, el("div", { class: "workspace-single wide" }, el("main", { id: "view", class: `view view-${!station ? "hub" : finished ? "verdict" : "table"}` }, view)))
+      const view = kind === "hub" ? renderHub() : kind === "verdict" ? renderVerdict(team, station) : kind === "brief" ? renderBrief(team, station) : renderTable(team, station)
+      replaceKeepingScroll(app, el("div", { class: "workspace-single wide" }, el("main", { id: "view", class: `view view-${kind}` }, view)))
     }
     const reason = phaseReason()
     patchSlot(document.getElementById("bannerSlot"), reason ? reason[0] : "", () => (reason ? stateBanner(...reason) : null))
-    if (!station) patchHub(team)
-    else if (finished) patchVerdict(team, station)
-    else refreshLive(team)
+    if (kind === "hub") patchHub(team)
+    else if (kind === "verdict") patchVerdict(team, station)
+    else if (kind === "table") refreshLive(team)
   }
 }

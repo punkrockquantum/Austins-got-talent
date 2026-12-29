@@ -1,14 +1,20 @@
 /**
- * The board: one component on every table and in the readout. The live scene, gauges with a green
- * target zone and an unlabelled grey starting mark, cap-line bars, FIA chips, the FIT ring and
- * three dials. SVG and CSS only.
+ * The board a team chooses on: the live scene, a gauge per target with its green target zone, a
+ * bar per cap with its cap line, FIA chips, how many choices are locked, and three dials. SVG and
+ * CSS only.
  *
- * createBoard() builds the DOM once and update() moves needles and bars in place, so every lock
- * animates instead of re-rendering. Nothing on it says which setting is right, wrong or in use
- * today: a dial shows each setting's name, what it is and its figures, and nothing else.
+ * Before the third choice locks it shows the table's outlook (model.js): for every target and cap,
+ * the band that is still possible given the locked choices alone. The band narrows with each lock
+ * and is a single value after the third, when the verdict takes over. Nothing on it is worked out
+ * from the standard setup, so nothing says which setting that is: no starting mark, no score and
+ * no seconds until the verdict. A dial shows each setting's name, what it is and its figures, in
+ * this team's own order (model.js, optionOrder), and nothing else.
+ *
+ * createBoard() builds the DOM once and update() moves bands and bars in place, so every lock
+ * animates instead of re-rendering.
  */
 import * as C from "./catalog.js"
-import { boardFor } from "./model.js"
+import { outlook, optionOrder } from "./model.js"
 import { createScene, sceneThumb } from "./scene.js"
 import { el, WORDS } from "./ui.js"
 
@@ -56,48 +62,85 @@ const arcPath = (f1, f2) => {
   return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A 48 48 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`
 }
 const fracOf = (t, v) => clamp((v - t.lo) / (t.hi - t.lo))
+const STATE_WORD = { secured: "Secured", open: "Still open", missed: "Out of reach" }
 
+/** One target: the band still possible (a needle once the locked choices fix it), and whether it is secured, still open or out of reach. */
 function gauge(t) {
+  const value = el("span", { class: "gauge-value" })
+  const state = el("span", { class: "gauge-state" })
+  const set = (node, x) => {
+    node.dataset.state = x.state
+    node.classList.toggle("ok", x.state === "secured")
+    node.classList.toggle("missed", x.state === "missed")
+    value.textContent = x.display
+    state.textContent = STATE_WORD[x.state]
+  }
   if (t.kind === "pass") {
     const mark = el("b", { class: "pass-mark" })
-    const value = el("span", { class: "gauge-value" })
-    const node = el("div", { class: "gauge pass", "data-target": t.id }, el("div", { class: "pass-box" }, mark), value, el("span", { class: "gauge-name" }, t.name), el("span", { class: "gauge-sub" }, `Target: ${t.zone}`))
-    return { node, set: (x) => { node.classList.toggle("ok", x.ok); mark.textContent = x.ok ? "✓" : "✗"; value.textContent = x.display } }
+    const node = el("div", { class: "gauge pass", "data-target": t.id }, el("div", { class: "pass-box" }, mark), value, el("span", { class: "gauge-name" }, t.name), el("span", { class: "gauge-sub" }, `Target: ${t.zone}`), state)
+    return { node, set: (x) => { set(node, x); mark.textContent = x.state === "secured" ? "✓" : x.state === "missed" ? "✗" : "?" } }
   }
   const zone = t.kind === "max" ? [0, fracOf(t, t.target)] : [fracOf(t, t.target), 1]
   const root = svg("svg", { viewBox: "0 0 120 72", class: "gauge-svg", "aria-hidden": "true" })
   root.append(svg("path", { d: arcPath(0, 1), class: "gauge-track", fill: "none", "stroke-width": 12 }))
   root.append(svg("path", { d: arcPath(zone[0], zone[1]), class: "gauge-zone", fill: "none", "stroke-width": 12 }))
+  const band = svg("path", { d: arcPath(0, 1), class: "gauge-band", fill: "none", "stroke-width": 5 })
   const deg = (v) => -90 + fracOf(t, v) * 180
-  const ghost = svg("line", { x1: 60, y1: 62, x2: 60, y2: 20, class: "gauge-ghost", style: `transform: rotate(${deg(t.today)}deg)` })
   const needle = svg("g", { class: "gauge-needle" })
   needle.append(svg("line", { x1: 60, y1: 62, x2: 60, y2: 18 }), svg("circle", { cx: 60, cy: 62, r: 5 }))
-  root.append(ghost, needle)
-  const value = el("span", { class: "gauge-value" })
-  const node = el("div", { class: "gauge", "data-target": t.id }, root, value, el("span", { class: "gauge-name" }, t.name), el("span", { class: "gauge-sub" }, `Target: ${t.zone}`))
-  return { node, set: (x) => { node.classList.toggle("ok", x.ok); needle.style.transform = `rotate(${deg(x.value)}deg)`; value.textContent = x.display } }
+  root.append(band, needle)
+  const node = el("div", { class: "gauge", "data-target": t.id }, root, value, el("span", { class: "gauge-name" }, t.name), el("span", { class: "gauge-sub" }, `Target: ${t.zone}`), state)
+  return {
+    node,
+    set: (x) => {
+      set(node, x)
+      const exact = x.min === x.max
+      band.setAttribute("d", arcPath(fracOf(t, x.min), Math.max(fracOf(t, x.max), fracOf(t, x.min) + 0.004)))
+      node.classList.toggle("exact", exact)
+      needle.style.transform = `rotate(${deg((x.min + x.max) / 2)}deg)`
+    },
+  }
 }
 
 /* ------------------------------------------------------------ cap bars */
 
+const CAP_STATE = { inside: "Inside the cap whatever you choose next.", open: "", over: "Over the cap whatever you choose next." }
+const CAP_NAME = { capex: "CapEx vs this table's cap", opex: "Yearly OpEx vs this table's cap" }
+
+/**
+ * One cap: the band of spend still possible against the cap line. A cap that an overspend at
+ * another table has cut shows the cut as a hatched stretch after the line, and says so.
+ */
 function capBar(c) {
-  const scale = c.cap * 1.6
-  const fill = el("i", { class: "capbar-fill" })
+  const band = el("i", { class: "capbar-fill" })
+  const line = el("b", { class: "capbar-line", title: "Cap" })
+  const cut = el("s", { class: "capbar-cut" })
   const text = el("b", {})
   const consequence = el("p", { class: "capbar-consequence" })
-  const name = c.id === "capex" ? "CapEx vs this table's envelope" : c.id === "opex" ? "Yearly OpEx vs the cost-cap allowance" : c.name
   const node = el("div", { class: "capbar", "data-cap": c.id },
-    el("div", { class: "capbar-label" }, el("span", {}, name), text),
-    el("div", { class: "capbar-track" }, fill, el("b", { class: "capbar-line", style: `left:${(100 / 1.6).toFixed(1)}%`, title: "Cap" }), el("s", { class: "capbar-ghost", style: `left:${(clamp(c.today / scale) * 100).toFixed(1)}%` })),
+    el("div", { class: "capbar-label" }, el("span", {}, CAP_NAME[c.id] || c.name), text),
+    el("div", { class: "capbar-track" }, band, cut, line),
     consequence)
+  const pct = (v) => `${(clamp(v) * 100).toFixed(1)}%`
   return {
     node,
-    /** `deciding`: choices are still open, so the consequence shows without the setting that fixes it. */
-    set: (x, { deciding = false } = {}) => {
-      node.classList.toggle("over", x.over > 0)
-      fill.style.width = `${(clamp(x.used / scale) * 100).toFixed(1)}%`
-      text.textContent = x.unit === "kW" ? `${Math.round(x.used)} of ${Math.round(x.cap)} kW` : `${money(x.used)} of ${money(x.cap)}`
-      consequence.textContent = x.over > 0 ? (deciding && x.fix ? x.consequence.replace(/\s[^.]*would bring it back\.$/, "") : x.consequence) : ""
+    set: (x) => {
+      /* The bar's scale is the level's own cap (the widest cap the site can have, for power), so a cut shows as the line moving left. */
+      const whole = x.unit === "kW" ? x.cap : x.full
+      const scale = whole * 1.6
+      node.dataset.state = x.state
+      node.classList.toggle("over", x.state === "over")
+      node.classList.toggle("inside", x.state === "inside")
+      node.classList.toggle("reduced", x.cut > 0)
+      band.style.left = pct(x.min / scale)
+      band.style.width = pct(Math.max(x.max - x.min, scale * 0.012) / scale)
+      /* A power cap that depends on a choice still open has no single line yet. */
+      line.classList.toggle("hidden", x.cap !== x.capMin)
+      line.style.left = pct(x.cap / scale)
+      cut.style.left = pct(x.cap / scale)
+      cut.style.width = pct(x.cut / scale)
+      text.textContent = x.display
+      consequence.textContent = CAP_STATE[x.state]
     },
   }
 }
@@ -105,13 +148,14 @@ function capBar(c) {
 /* ------------------------------------------------------------ dials */
 
 /**
- * One dial: three settings side by side, each with its name, one plain sentence and its figures.
- * On a table the first tap locks it: the chosen setting shows a padlock and the others go quiet.
- * The buttons keep their size and their words when a dial locks, so nothing moves under the finger.
+ * One dial: three settings side by side, in this team's order, each with its name, one plain
+ * sentence and its figures. A tap asks onDial (the table asks "Are you sure?" before anything
+ * locks). A locked dial shows a padlock on the chosen setting and the others go quiet. The buttons
+ * keep their size and their words when a dial locks, so nothing moves under the finger.
  */
-function dial(d, { interactive, onDial }) {
+function dial(d, options, { onDial }) {
   const setting = el("span", { class: "dial-setting" })
-  const buttons = d.options.map((o) => el("button", { class: "seg-btn", "data-option": o.id, role: "radio", type: "button", onclick: (e) => interactive && !e.currentTarget.disabled && onDial?.(d.id, o.id) },
+  const buttons = options.map((o) => el("button", { class: "seg-btn", "data-option": o.id, role: "radio", type: "button", onclick: (e) => !e.currentTarget.disabled && onDial?.(d.id, o.id, e.currentTarget) },
     el("b", { class: "opt-name" }, o.name), el("span", { class: "opt-text" }, o.text), el("small", { class: "opt-fact" }, o.fact),
     el("small", { class: "seg-lock", "aria-label": WORDS.locked }, "🔒")))
   const node = el("div", { class: "dial", "data-dial": d.id },
@@ -119,19 +163,19 @@ function dial(d, { interactive, onDial }) {
     el("div", { class: "seg", role: "radiogroup", "aria-label": d.name }, buttons))
   return {
     node,
-    /** `chosen`: the team has locked this dial (false shows no selection). */
-    set: (value, locked, { chosen = true } = {}) => {
-      const o = d.options.find((x) => x.id === value)
-      const open = interactive && !locked && !chosen
-      node.classList.toggle("chosen", chosen)
+    /** `value`: the setting the team locked, or undefined while the dial is open. `closed`: play is over, nothing can be tapped. */
+    set: (value, closed) => {
+      const o = options.find((x) => x.id === value)
+      const open = !closed && !o
+      node.classList.toggle("chosen", Boolean(o))
       node.classList.toggle("open", open)
-      setting.textContent = chosen ? `🔒 ${WORDS.locked}: ${o?.name || ""}` : open ? WORDS.tapToLock : ""
+      setting.textContent = o ? `🔒 ${WORDS.locked}: ${o.name}` : open ? WORDS.tapToChoose : ""
       for (const btn of buttons) {
-        const on = chosen && btn.dataset.option === value
+        const on = Boolean(o) && btn.dataset.option === value
         btn.classList.toggle("on", on)
-        btn.classList.toggle("muted", chosen && !on)
+        btn.classList.toggle("muted", Boolean(o) && !on)
         btn.setAttribute("aria-checked", String(on))
-        btn.disabled = !interactive || locked || chosen
+        btn.disabled = !open
       }
     },
   }
@@ -192,67 +236,59 @@ function dockScene(sceneNode) {
 /* ------------------------------------------------------------ the board */
 
 /**
- * Build a board for one table. `interactive` boards call onDial(decisionId, optionId); read-only
- * boards (the readout) show the same gauges with the dials disabled.
+ * Build the board one team chooses on at one table. `team` decides the order of each dial's
+ * settings; `cut` is what the team's overspending elsewhere has taken off this table's caps;
+ * onDial(decisionId, optionId, button) is called on a tap.
  */
-export function createBoard({ stationId, budget = C.DEFAULT_BUDGET, interactive = false, onDial = null, showDials = true, id = null, scene = "live", sticky = false }) {
+export function createBoard({ stationId, team = null, budget = C.DEFAULT_BUDGET, cut = null, onDial = null, id = null, sticky = false }) {
   const station = C.byId(C.STATIONS, stationId)
-  const first = boardFor(stationId, {}, budget)
-  const sceneView = scene ? createScene(stationId, { still: scene === "still" }) : null
-  const sceneNode = sceneView ? (sticky ? dockScene(sceneView.el) : sceneView.el) : null
+  const first = outlook(stationId, {}, budget, cut || undefined)
+  const sceneView = createScene(stationId)
+  const sceneNode = sticky ? dockScene(sceneView.el) : sceneView.el
   const ring = ringSvg(112, 12)
-  const fitBox = el("div", { class: "fit-box" })
+  const progress = el("div", { class: "fit-box progress-box" })
   const status = el("b", { class: "fit-status" })
   const sentence = el("p", { class: "fit-sentence" })
   const hint = el("p", { class: "fit-hint" })
-  fitBox.append(el("div", { class: "fit-ring" }, ring.root, el("span", { class: "fit-label" }, WORDS.fit)), el("div", { class: "fit-words" }, status, sentence, hint))
+  progress.append(el("div", { class: "fit-ring" }, ring.root, el("span", { class: "fit-label" }, WORDS.locked.toUpperCase())), el("div", { class: "fit-words" }, status, sentence, hint))
   const gauges = first.targets.map(gauge)
   const bars = first.caps.map(capBar)
   const chips = el("div", { class: "chips" })
-  const notes = el("p", { class: "board-notes small" })
-  const dials = C.decisionsFor(stationId).map((d) => dial(d, { interactive, onDial }))
+  const dials = C.decisionsFor(stationId).map((d) => dial(d, optionOrder(team, d.id), { onDial }))
   const lockCount = el("b", { class: "lock-count", role: "status", "aria-live": "polite" })
   const node = el("div", { class: "board", id, "data-station": stationId, style: `--table:${station.color}` },
     sceneNode,
     el("div", { class: "board-grid" },
       el("div", { class: "board-readings" },
-        fitBox,
+        progress,
         el("div", { class: "gauges" }, gauges.map((g) => g.node)),
         el("div", { class: "caps" }, bars.map((b) => b.node)),
-        chips, notes,
-        el("p", { class: "legend small" }, el("i", { class: "lg-zone" }), " target zone ", el("i", { class: "lg-ghost" }), " where you start ", el("i", { class: "lg-cap" }), " cap line")),
-      showDials ? el("div", { class: "board-dials" }, interactive ? el("div", { class: "lock-row" }, lockCount, el("span", { class: "one-shot" }, WORDS.oneShot)) : null, dials.map((d) => d.node)) : null))
+        chips,
+        el("p", { class: "legend small" }, el("i", { class: "lg-zone" }), " target zone ", el("i", { class: "lg-band" }), " still possible with the choices you have locked ", el("i", { class: "lg-cap" }), " cap line")),
+      el("div", { class: "board-dials" }, el("div", { class: "lock-row" }, lockCount, el("span", { class: "one-shot" }, WORDS.oneShot)), dials.map((d) => d.node))))
   let current = first
-  /** `chosen`: the dial ids the team has locked (omit on read-only boards, where every dial shows its setting). */
-  const update = (choices, { locked = false, chosen = null } = {}) => {
-    current = boardFor(stationId, choices, budget)
-    sceneView?.update(current, { chosen })
-    ring.set(current.fit)
-    /* While choices are open the board gives readings, not a verdict: no breach wording, and no advice naming a setting. */
-    const deciding = Boolean(chosen) && chosen.length < dials.length
-    const met = current.targets.filter((t) => t.ok).length
-    fitBox.className = `fit-box tone-${deciding ? fitTone(current.fit, current.inZone ? "zone" : "off") : fitTone(current.fit, current.status)}`
-    status.textContent = deciding ? WORDS.lockedCount(chosen.length, dials.length) : STATUS_WORD[current.status]
-    sentence.textContent = deciding ? `${met} of ${current.targets.length} targets in the zone so far.` : current.sentence
-    hint.textContent = deciding ? WORDS.hintWaits : ""
+  /** `locked`: the settings the team has locked at this table (dial → setting). `closed`: play is over. */
+  const update = (locked, { closed = false } = {}) => {
+    current = outlook(stationId, locked, budget, cut || undefined)
+    sceneView.update(null, { look: current })
+    const n = current.lockedCount
+    const count = (state) => current.targets.filter((t) => t.state === state).length
+    ring.set((n / current.of) * 100)
+    ring.root.querySelector("text").textContent = `${n}/${current.of}`
+    const certain = current.fia.length > 0 || current.caps.some((c) => c.state === "over")
+    progress.className = `fit-box progress-box tone-${certain ? "bad" : count("secured") === current.targets.length ? "zone" : "open"}`
+    status.textContent = WORDS.lockedCount(n, current.of)
+    sentence.textContent = `${count("secured")} of ${current.targets.length} targets secured, ${count("open")} still open${count("missed") ? `, ${count("missed")} out of reach` : ""}.`
+    hint.textContent = n < current.of ? WORDS.hintWaits : ""
     current.targets.forEach((t, i) => gauges[i].set(t))
-    current.caps.forEach((c, i) => bars[i].set(c, { deciding }))
-    const shown = current.breaches.filter((b) => b.kind === "fia" && (!deciding || chosen.includes(b.dial)))
-    chips.replaceChildren(...shown.map((b) => el("span", { class: "chip fia" }, el("b", {}, `FIA ${b.rule}`), ` ${b.text.replace(/^FIA [\d.]+:?\s*/, "")}`)))
-    notes.textContent = current.notes.join(" ")
-    node.classList.toggle("in-zone", current.inZone && !deciding)
-    for (const d of dials) {
-      const dialId = d.node.dataset.dial
-      d.set(current.choices[dialId], locked, { chosen: chosen ? chosen.includes(dialId) : true })
-    }
-    if (chosen) {
-      const n = chosen.length
-      lockCount.textContent = n >= dials.length ? `🔒 ${WORDS.allLocked}` : WORDS.lockedCount(n, dials.length)
-      lockCount.classList.toggle("all", n >= dials.length)
-    }
+    current.caps.forEach((c, i) => bars[i].set(c))
+    chips.replaceChildren(...current.fia.map((f) => el("span", { class: "chip fia" }, el("b", {}, `FIA ${f.rule}`), ` ${f.text.replace(/^FIA [\d.]+:?\s*/, "")}`)))
+    for (const d of dials) d.set(current.locked[d.node.dataset.dial], closed)
+    lockCount.textContent = n >= current.of ? `🔒 ${WORDS.allLocked}` : WORDS.lockedCount(n, current.of)
+    lockCount.classList.toggle("all", n >= current.of)
     return current
   }
-  return { el: node, update, board: () => current }
+  return { el: node, update, look: () => current }
 }
 
 /** A readout thumbnail: the final scene with its seconds, the table's FIT and three target ticks. A table that was not played is just its name and that it stayed on the standard setup. */

@@ -4,7 +4,7 @@
  * podium, the readouts and What we learned. With ?team=<id> it is one team's readout.
  */
 import * as C from "/js/catalog.js"
-import { readoutFor, learnedFor, raceTime } from "/js/report.js"
+import { readoutFor, learnedFor, budgetLine, raceTime } from "/js/report.js"
 import { readoutCard } from "/js/readoutview.js"
 import { miniFit } from "/js/board.js"
 import { podiumGraphic } from "/js/podium.js"
@@ -150,24 +150,27 @@ function updateLadder(rows) {
     if (!l) return
     l.lane.style.transform = `translateY(${i * LANE_PX}px)`
     l.pos.textContent = String(i + 1)
-    l.car.style.setProperty("--p", Math.min(1, r.seconds / LADDER_MAX).toFixed(3))
+    l.car.style.setProperty("--p", Math.max(0, Math.min(1, r.seconds / LADDER_MAX)).toFixed(3))
     l.car.dataset.seconds = r.seconds.toFixed(2)
-    l.sec.textContent = r.seconds > 0 ? `−${r.seconds.toFixed(2)} s` : "0.00 s"
+    /* The ladder is lap time: time found comes off it, a budget penalty goes on. */
+    l.sec.textContent = r.seconds > 0 ? `−${r.seconds.toFixed(2)} s` : r.seconds < 0 ? `+${(-r.seconds).toFixed(2)} s` : "0.00 s"
+    l.sec.classList.toggle("penalty", r.seconds < 0)
+    l.lane.classList.toggle("blown", r.blown > 0)
     const fits = ids.map((id) => r.tables[id])
-    const gaugeKey = JSON.stringify(fits.map((t) => [t.finished, t.fit, t.state, t.upgrade?.id]))
+    const gaugeKey = JSON.stringify(fits.map((t) => [t.finished, t.fit, t.state, t.upgrade?.id, Boolean(t.blown)]))
     if (gaugeKey !== l.gaugeKey) {
       l.gaugeKey = gaugeKey
-      l.gauges.replaceChildren(...fits.map((t) => miniFit(t.finished ? t.fit : NaN, { status: t.state, grey: !t.finished, size: 30, title: `${C.byId(C.STATIONS, t.station).name}: ${t.finished ? `FIT ${t.fit}${t.upgrade ? ` · ${C.upgradeLabel(t.upgrade)}` : ""}` : WORDS.notPlayed.toLowerCase()}` })))
+      l.gauges.replaceChildren(...fits.map((t) => miniFit(t.finished ? t.fit : NaN, { status: t.state, grey: !t.finished, size: 30, title: `${C.byId(C.STATIONS, t.station).name}: ${t.finished ? `FIT ${t.fit}${t.blown ? ` · ${WORDS.budgetBlown.toLowerCase()}` : ""}${t.upgrade ? ` · ${C.upgradeLabel(t.upgrade)}` : ""}` : WORDS.notPlayed.toLowerCase()}` })))
     }
     l.done.textContent = `${r.done}/${ids.length}`
   })
 }
 
-/** The latest results, newest first: a table finished, a design not allowed, an upgrade earned. */
+/** The latest results, newest first: a table finished, a budget blown, a design not allowed, an upgrade earned. */
 function updateTicker() {
   const list = (state.recent || []).slice(0, TICKER_LINES)
   patchSlot(document.getElementById("resultsTicker"), JSON.stringify(list.map((e) => [e.at, e.text])), () => (list.length
-    ? list.map((e, i) => el("div", { class: `ev ${e.kind === "found" ? "good" : e.kind === "blocked" ? "bad" : "upgrade"}${i === 0 ? " newest" : ""}`, "data-kind": e.kind }, e.text))
+    ? list.map((e, i) => el("div", { class: `ev ${e.kind === "found" ? "good" : e.kind === "blocked" || e.kind === "budget" ? "bad" : "upgrade"}${i === 0 ? " newest" : ""}`, "data-kind": e.kind }, e.text))
     : el("p", { class: "muted small", id: "noResults" }, "Results appear here the moment a team finishes a table.")))
 }
 
@@ -249,7 +252,7 @@ function renderWaiting() {
       el("div", { class: "panel phase-panel" }, el("div", { class: "phase-name" }, info.name),
         info.id === "open" ? null : el("div", { class: "phase-clock", id: "phaseClock" }, lapBox.textContent), el("p", { class: "muted" }, info.line)),
       el("div", { class: "panel" }, el("h2", {}, "Latest results"), el("div", { class: "ticker", id: "resultsTicker" }))),
-    el("div", { class: "panel" }, el("h2", {}, "Lap-time ladder"), el("p", { class: "small muted" }, `Each car sits at the seconds per lap its finished tables have found (${WORDS.standardSetup.toLowerCase()} finds 0.00 s), and moves the moment a third choice locks. Four FIT rings per team, grey until that table is finished. The ladder is the grid: most seconds found starts on pole.`),
+    el("div", { class: "panel" }, el("h2", {}, "Lap-time ladder"), el("p", { class: "small muted" }, `Each car sits at the seconds per lap its finished tables have found (${WORDS.standardSetup.toLowerCase()} finds 0.00 s), and moves the moment a third choice locks. A team that blows a table's budget takes a time penalty and moves back. Four FIT rings per team, grey until that table is finished. The ladder is the grid: most seconds found starts on pole.`),
       lanes || el("div", { class: "empty-state", id: "noTeams" }, el("b", {}, "No teams yet"), el("p", { class: "muted" }, "Teams add themselves on the table iPads. Each one gets a car here the moment it joins.")),
       rows.length ? el("h2", { class: "grid-title" }, "The grid") : null,
       el("div", { id: "gridSlot" })),
@@ -487,6 +490,7 @@ function readoutChooser(active) {
 function learnedView() {
   return el("div", { class: "learned", id: "learned" },
     el("h2", {}, "What we learned"),
+    budgetLine(state) ? el("p", { class: "learned-budget", id: "learnedBudget" }, el("b", {}, "One budget per team: "), budgetLine(state)) : null,
     el("div", { class: "learned-grid" }, learnedFor(state).map((l) => el("section", { class: "learned-card", "data-station": l.station, style: `--table:${l.color}` },
       el("span", { class: "problem-tag" }, l.name),
       el("p", { class: "learned-why" }, l.why),

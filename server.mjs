@@ -28,8 +28,8 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { Buffer } from "node:buffer"
 import { isIP } from "node:net"
 import { randomUUID, randomBytes, timingSafeEqual, createHash } from "node:crypto"
-import { STATIONS, TEAM_COLORS, SESSION, BUDGET_LEVELS, DEFAULT_BUDGET, MAX_TEAMS, TEAM_NAME_MAX, RECENT_MAX, budgetFor, validChoice, decision, upgrade } from "./public/js/catalog.js"
-import { boardFor, lockedDials, isFinished, finishedStations } from "./public/js/model.js"
+import { STATIONS, TEAM_COLORS, SESSION, BUDGET_LEVELS, DEFAULT_BUDGET, MAX_TEAMS, TEAM_NAME_MAX, RECENT_MAX, budgetFor, validChoice, currentOption, decision, upgrade } from "./public/js/catalog.js"
+import { tableResult, lockedDials, isFinished, finishedStations, secondsText } from "./public/js/model.js"
 import { buildGrid, timelineFor, carAt, reportProblem, raceOver, classify, START_LEAD_MS, DROP_S, GRID_SIZE, COMPUTER_MIN } from "./public/js/raceday.js"
 import { RACE_M as RACE_DISTANCE } from "./public/js/physics.js"
 import { phaseOf, playOpen } from "./public/js/session.js"
@@ -207,7 +207,7 @@ function cleanOp(raw) {
   if (!isId(raw.team)) return null
   if (raw.op === "enter") return { op: "enter", team: raw.team, at }
   if (!STATION_IDS.includes(raw.station)) return null
-  if (raw.op === "lock") return shortText(raw.key, 24) && shortText(raw.value, 24) ? { op: "lock", team: raw.team, station: raw.station, key: raw.key, value: raw.value, at } : null
+  if (raw.op === "lock") return shortText(raw.key, 24) && shortText(raw.value, 24) ? { op: "lock", team: raw.team, station: raw.station, key: raw.key, value: currentOption(raw.key, raw.value), at } : null
   return shortText(raw.upgrade, 24) ? { op: "upgrade", team: raw.team, station: raw.station, upgrade: raw.upgrade, by: oneLine(raw.by, 40), at } : null
 }
 
@@ -268,8 +268,14 @@ const blankTeam = (id, name, color) => ({ id, name, color, ...Object.fromEntries
 const freeColor = (teams) => TEAM_COLORS.find((c) => !teams.some((t) => t.color === c)) || TEAM_COLORS[teams.length % TEAM_COLORS.length]
 const plainObject = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {})
 
-/** What the game records when a table's third choice locks: the board it scored, as it stood. */
-const finishRecord = (board, at) => ({ at, fit: board.fit, seconds: board.seconds, status: board.status, inZone: board.inZone })
+/**
+ * What the game records when a table's third choice locks: when, and the result as it stood. The
+ * time is what matters: the order a team's tables finished in decides whose caps an overspend
+ * comes out of (model.js, budgetLedger), and everything else is worked out again from the choices.
+ */
+const finishRecord = (result, at) => ({ at, fit: result.fit, seconds: result.seconds, status: result.state, inZone: result.inZone, ...(result.blown ? { penalty: result.blown.penalty } : {}) })
+/** A table finishes after every table the team finished before it, whatever a clock says: the order is never a tie and never runs backwards. */
+const finishTime = (team, at) => Math.max(at, ...Object.values(team.finished).map((f) => (Number.isFinite(f?.at) ? f.at + 1 : 0)))
 
 /**
  * Bring a saved team up to today's game: a table whose three dials hold a choice is finished,
@@ -277,12 +283,15 @@ const finishRecord = (board, at) => ({ at, fit: board.fit, seconds: board.second
  * and upgrades are kept: queues, pitches, reviews, attempts, "last time" ghosts and read-brief
  * flags from older saves are dropped.
  */
-function migrateTeam(saved, budget) {
+function migrateTeam(saved, budget, stations = STATION_IDS) {
   const entered = plainObject(saved.entered)
   const team = { id: saved.id, name: saved.name, color: saved.color, ...Object.fromEntries(TEAM_KEYS.map((key) => [key, { ...plainObject(saved[key]) }])), entered: Number.isFinite(entered.at) ? { at: entered.at, by: entered.by === "host" ? "host" : "team" } : null }
   /* An old lock-in filled unchosen dials with the standard setup: those count as locked too. */
   for (const plan of Object.values(plainObject(saved.plans))) for (const [key, value] of Object.entries(plainObject(plan?.choices))) if (team.choices[key] === undefined) team.choices[key] = value
-  for (const [key, value] of Object.entries(team.choices)) if (!validChoice(key, value)) delete team.choices[key]
+  for (const [key, value] of Object.entries(team.choices)) {
+    team.choices[key] = currentOption(key, value)
+    if (!validChoice(key, team.choices[key])) delete team.choices[key]
+  }
   const now = Date.now()
   const time = (value) => (Number.isFinite(value) && value > 0 ? value : null)
   for (const key of ["touched", "finished", "upgrades"]) for (const id of Object.keys(team[key])) if (!STATION_IDS.includes(id)) delete team[key][id]
@@ -293,11 +302,14 @@ function migrateTeam(saved, budget) {
       delete team.upgrades[station]
       continue
     }
-    const board = boardFor(station, team.choices, budget)
-    const at = time(team.finished[station]?.at) ?? time(plainObject(saved.submitted)[station]) ?? team.touched[station] ?? now
-    team.finished[station] = finishRecord(board, at)
+    team.finished[station] = { at: time(team.finished[station]?.at) ?? time(plainObject(saved.submitted)[station]) ?? team.touched[station] ?? now }
+  }
+  /* Every finish time is known: now each finished table's result, with what the tables before it took off its caps. */
+  for (const station of Object.keys(team.finished)) {
+    const result = tableResult({ ...team, upgrades: {} }, station, budget, stations)
+    team.finished[station] = finishRecord(result, team.finished[station].at)
     const u = upgrade(station, team.upgrades[station]?.id)
-    if (u && board.inZone) team.upgrades[station] = { id: u.id, gain: u.gain, at: time(team.upgrades[station].at) ?? now, by: oneLine(team.upgrades[station].by, 40) || "Solutions Architect" }
+    if (u && result.inZone) team.upgrades[station] = { id: u.id, gain: u.gain, at: time(team.upgrades[station].at) ?? now, by: oneLine(team.upgrades[station].by, 40) || "Solutions Architect" }
     else delete team.upgrades[station]
   }
   return team
@@ -371,13 +383,14 @@ export function migrateState(saved) {
   const teamSeq = migrateTeamIdentity(teams, saved.teamSeq)
   const race = migrateRace(saved.race, teams)
   const staleRace = Boolean(saved.race) && !race
+  const inPlay = stations.length ? stations : [...STATION_IDS]
   const loaded = {
     id: typeof saved.id === "string" && saved.id ? saved.id : base.id,
     version: Number.isInteger(saved.version) && saved.version > 0 ? saved.version : base.version,
-    settings: { budget, stations: stations.length ? stations : [...STATION_IDS] },
+    settings: { budget, stations: inPlay },
     clock: staleRace ? openClock() : migrateClock(saved.clock, Boolean(race)),
     readout: race?.result && saved.readout ? { startedAt: Number(saved.readout.startedAt) || Date.now() } : null,
-    teams: teams.map((team) => migrateTeam(team, budget)),
+    teams: teams.map((team) => migrateTeam(team, budget, inPlay)),
     teamSeq,
     race,
     recent: [],
@@ -643,6 +656,8 @@ export function createApp({ dataDir = join(ROOT, "data"), env = process.env, sto
   const note = (t, station, kind, text) => {
     state.recent = [{ at: Date.now(), team: t.id, station, kind, text }, ...state.recent].slice(0, RECENT_MAX)
   }
+  /** One team's result at one table, on the caps its own overspending has left it. */
+  const resultOf = (t, station) => tableResult(t, station, state.settings.budget, state.settings.stations)
   /** "over the CapEx cap" or "breaks FIA 5.2": why a finished board is not allowed. */
   const breachWords = (board) => {
     const b = board.breaches[0]
@@ -679,7 +694,7 @@ export function createApp({ dataDir = join(ROOT, "data"), env = process.env, sto
     const d = decision(key)
     if (!d || d.station !== station || !validChoice(key, value)) return "That is not a setting on this table"
     if (isFinished(t, station)) return "This table is finished: its three choices are final"
-    if (t.choices[key] !== undefined) return "That choice is locked: one tap decides it"
+    if (t.choices[key] !== undefined) return "That choice is locked: a locked choice is final"
     return null
   }
   const setDial = (t, station, key, value, at = Date.now()) => {
@@ -707,7 +722,7 @@ export function createApp({ dataDir = join(ROOT, "data"), env = process.env, sto
     if (!u) return { status: 400, error: "Pick one of this table's upgrades" }
     if (state.race) return { status: 409, error: "The race has started: upgrades are closed" }
     if (!isFinished(t, station)) return { status: 409, error: "This team has not finished this table" }
-    const board = boardFor(station, t.choices, state.settings.budget)
+    const board = resultOf(t, station).board
     if (!board.inZone) return { status: 409, error: `This table is not in the zone (${board.allowed ? "off target" : breachWords(board)}), so it cannot be upgraded` }
     if (t.upgrades[station]) return { status: 409, error: "This team already has its upgrade at this table" }
     return null
@@ -1300,11 +1315,13 @@ export function createApp({ dataDir = join(ROOT, "data"), env = process.env, sto
 
   /** The table's third choice has just locked: it is finished, it scores, and the projector's ticker says so. */
   function finishTable(t, station, at = Date.now()) {
-    const board = boardFor(station, t.choices, state.settings.budget)
-    t.finished[station] = finishRecord(board, at)
+    t.finished[station] = { at: finishTime(t, at) }
+    const result = resultOf(t, station)
+    t.finished[station] = finishRecord(result, t.finished[station].at)
     const name = stationOf(station).name
-    if (board.allowed) note(t, station, "found", `${t.name} found ${board.seconds.toFixed(2)} s at ${name}`)
-    else note(t, station, "blocked", `${t.name}: not allowed at ${name}, ${breachWords(board)}`)
+    if (result.blown) note(t, station, "budget", `${t.name} blew the budget at ${name}: ${secondsText(-result.blown.penalty).slice(1)} time penalty${Object.keys(result.blown.clawed).length ? ", and less to spend at its other tables" : ""}`)
+    else if (result.board.allowed) note(t, station, "found", `${t.name} found ${result.board.seconds.toFixed(2)} s at ${name}`)
+    else note(t, station, "blocked", `${t.name}: not allowed at ${name}, ${breachWords(result.board)}`)
   }
 
   /**

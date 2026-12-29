@@ -38,7 +38,7 @@ export function attributeFor(result) {
   let why = result.locked ? `${station.name} not finished (${result.locked} of ${result.of})` : `${station.name} not played`
   if (result.finished && !result.board.allowed) {
     pct = BREACH_PCT
-    why = `${station.name} not allowed`
+    why = result.blown ? `${station.name} budget blown` : `${station.name} not allowed`
   } else if (result.inZone) {
     pct = ZONE_PCT[0] + (ZONE_PCT[1] - ZONE_PCT[0]) * Math.min(1, Math.max(0, (result.fit - FIT_ZONE) / (100 - FIT_ZONE)))
     why = `${station.name} in the zone`
@@ -59,7 +59,7 @@ export function attributeFor(result) {
  * 1.00), the multipliers physics.js takes, and the seconds it is held at the start.
  */
 export function carFor(team, budgetId = C.DEFAULT_BUDGET, stationIds = C.STATIONS.map((s) => s.id)) {
-  const attributes = ATTRIBUTES.filter((a) => stationIds.includes(a.station)).map((a) => attributeFor(tableResult(team, a.station, budgetId)))
+  const attributes = ATTRIBUTES.filter((a) => stationIds.includes(a.station)).map((a) => attributeFor(tableResult(team, a.station, budgetId, stationIds)))
   const breaches = attributes.filter((a) => a.breach).length
   const values = Object.fromEntries(ATTRIBUTES.map((a) => [a.id, attributes.find((x) => x.id === a.id)?.value ?? 1]))
   return { attributes, values, hold: startHold(breaches), breaches }

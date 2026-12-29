@@ -5,7 +5,7 @@
  * to validate its choices at a glance and add one upgrade to a design that is in the zone.
  */
 import * as C from "/js/catalog.js"
-import { standings } from "/js/model.js"
+import { standings, secondsText } from "/js/model.js"
 import { miniFit, verdictWord } from "/js/board.js"
 import { carFor } from "/js/car.js"
 import { miniBars } from "/js/carview.js"
@@ -253,21 +253,29 @@ function upgradeDialog(team, stationId, by) {
 
 /** Why a finished table is not in the zone, in a few words: the breach, or the targets it missed. */
 function whyNot(t) {
+  if (t.blown) return `${WORDS.budgetBlown}: ${t.board.breaches.filter((b) => b.kind === "cap" && b.id !== "power").map((b) => `${b.title.toLowerCase()} by ${money(b.over)}`).join(" and ")} · ${t.blown.penalty.toFixed(2)} s time penalty${Object.keys(t.blown.clawed).length ? ` · ${cutList(t.blown.clawed)} taken from its other tables` : ""}`
   if (!t.board.allowed) return t.board.breaches.map((b) => (b.kind === "fia" ? `Breaks FIA ${b.rule}` : b.title)).join(" · ")
   return t.board.targets.filter((x) => !x.ok).map((x) => `${x.name}: ${x.display} (target ${x.zone})`).join(" · ")
 }
 
 /* ------------------------------------------------------------ the progress grid */
 
-const cellKey = (t) => [t.locked, t.finished, t.state, t.fit, t.seconds, t.upgrade?.id]
+const cellKey = (t) => [t.locked, t.finished, t.state, t.fit, t.seconds, t.upgrade?.id, t.cut.capex, t.cut.opex, Boolean(t.blown)]
+const money = (v) => (v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}k`)
+const cutAmounts = (x) => [x.capex > 0 ? `${money(x.capex)} CapEx` : "", x.opex > 0 ? `${money(x.opex)} OpEx` : ""].filter(Boolean).join(" + ")
+/** "$300k CapEx at Connectivity, $500k CapEx at Datacenter & Power": where an overspend was taken from. */
+const cutList = (clawed) => Object.entries(clawed).map(([id, x]) => `${cutAmounts(x)} at ${shortName(id)}`).join(", ")
+/** "Caps reduced: $300k CapEx (overspend at OEMs)" for a table whose caps an overspend elsewhere has cut, or "". */
+const cutNote = (t) => (t.cut.capex > 0 || t.cut.opex > 0 ? `Caps reduced: ${cutAmounts(t.cut)} (overspend at ${t.cut.from.map((f) => shortName(f.station)).join(", ")})` : "")
 
 function progressCell(row, t, raced) {
   const title = !t.finished ? (t.locked ? `${t.locked} of ${t.of} locked` : WORDS.notStarted) : `FIT ${t.fit}`
   return el("div", { class: `fit-cell${t.finished ? " done" : ""}${t.finished && !t.board.allowed ? " blocked" : ""}`, "data-cell": `${row.team.id}-${t.station}` },
     miniFit(t.finished ? t.fit : NaN, { status: t.state, grey: !t.finished, title }),
     el("div", { class: "cell-words" },
-      el("b", { class: "cell-status" }, !t.finished ? (t.locked ? `${t.locked} of ${t.of}` : WORDS.notStarted) : t.board.allowed ? `${t.seconds.toFixed(2)} s` : WORDS.notAllowed),
+      el("b", { class: "cell-status" }, !t.finished ? (t.locked ? `${t.locked} of ${t.of}` : WORDS.notStarted) : t.blown ? `${secondsText(t.seconds)} · ${WORDS.budgetBlown.toLowerCase()}` : t.board.allowed ? `${t.seconds.toFixed(2)} s` : WORDS.notAllowed),
       t.finished ? el("span", { class: "small muted" }, t.board.allowed ? `${WORDS.done} · ${verdictWord(t.board)}` : whyNot(t)) : null,
+      cutNote(t) ? el("span", { class: "budget-tag", "data-cut": `${row.team.id}-${t.station}` }, cutNote(t)) : null,
       t.upgrade ? el("span", { class: "upgrade-tag" }, C.upgradeLabel(t.upgrade)) : null,
       t.inZone && !t.upgrade && !raced ? el("button", { class: "btn small-btn upgrade-btn", "data-upgrade-for": `${row.team.id}-${t.station}`, onclick: () => upgradeDialog(row.team, t.station, "Host") }, WORDS.addUpgrade) : null))
 }
@@ -283,10 +291,10 @@ function renderProgress(s) {
     el("td", { class: "team-cell" }, el("i", { class: "swatch", style: `background:${row.team.color}` }), el("b", {}, row.team.name)),
     ...ids.map((id) => el("td", {}, progressCell(row, row.tables[id], raced))),
     el("td", {}, el("b", {}, `${row.done}/${ids.length}`)),
-    el("td", { class: "team-seconds", "data-team": row.team.id }, el("b", {}, `${row.seconds.toFixed(2)} s`))))
+    el("td", { class: "team-seconds", "data-team": row.team.id }, el("b", {}, secondsText(row.seconds)))))
   const done = rows.reduce((sum, r) => sum + r.done, 0)
   return panel("wide", el("h2", {}, "Progress"),
-    el("p", { class: "small muted" }, `A table counts the moment its third choice locks. ${done} of ${rows.length * ids.length} tables done · ${C.budgetFor(s.settings.budget).name} budget. ${WORDS.addUpgrade} appears on a table that is in the zone: use it when a team has argued its case to a Solutions Architect.`),
+    el("p", { class: "small muted" }, `A table counts the moment its third choice locks. A table over its CapEx or OpEx cap takes a time penalty, and the overspend comes off the caps of that team's other tables. ${done} of ${rows.length * ids.length} tables done · ${C.budgetFor(s.settings.budget).name} budget. ${WORDS.addUpgrade} appears on a table that is in the zone: use it when a team has argued its case to a Solutions Architect.`),
     el("div", { class: "table-scroll", id: "progressGrid" }, el("table", { class: "grid progress" }, el("thead", {}, head), el("tbody", {}, body))))
 }
 
@@ -371,8 +379,9 @@ function architectCard(row, t, station, by, raced) {
   const tone = t.inZone ? "zone" : t.board.allowed ? "off" : "bad"
   return el("div", { class: `sa-card tone-${tone}`, "data-team": row.team.id },
     el("div", { class: "sa-card-head" }, teamChip(row.team), miniFit(t.fit, { status: t.state, size: 44, title: `FIT ${t.fit}` }),
-      el("div", { class: "sa-card-result" }, el("b", {}, t.board.allowed ? `${t.seconds.toFixed(2)} s` : "0.00 s"), el("span", { class: `sa-status ${tone}` }, verdictWord(t.board)))),
+      el("div", { class: "sa-card-result" }, el("b", {}, secondsText(t.seconds)), el("span", { class: `sa-status ${tone}` }, t.blown ? WORDS.budgetBlown : verdictWord(t.board)))),
     el("ul", { class: "sa-choices" }, C.decisionsFor(station.id).map((d) => el("li", {}, `${d.name}: `, el("b", {}, d.options.find((o) => o.id === t.board.choices[d.id]).name)))),
+    cutNote(t) ? el("p", { class: "budget-tag" }, cutNote(t)) : null,
     t.upgrade ? el("p", { class: "upgrade-tag" }, C.upgradeLabel(t.upgrade))
       : t.inZone ? (raced ? null : el("button", { class: "btn go", "data-upgrade-for": row.team.id, onclick: () => upgradeDialog(row.team, station.id, by) }, WORDS.addUpgrade))
         : el("p", { class: "sa-why" }, `Not in the zone, so no upgrade: ${whyNot(t)}`))
@@ -407,11 +416,13 @@ function renderArchitect(stationId, force) {
     finished.length ? el("div", { class: "sa-cards", id: "saCards" }, finished.map((x) => architectCard(x.row, x.t, station, by, raced)))
       : el("p", { class: "muted", id: "saNone" }, "No team has finished this table yet. Teams appear here the moment their third choice locks.")))
 
-  slot("saPlaying", [playing.map((x) => [x.row.team.id, x.row.team.name, x.row.team.color, x.t.locked])], () => (playing.length ? panel("",
+  slot("saPlaying", [playing.map((x) => [x.row.team.id, x.row.team.name, x.row.team.color, x.t.locked, x.t.cut.capex, x.t.cut.opex])], () => (playing.length ? panel("",
     el("h2", {}, "Not finished here"),
-    el("div", { class: "sa-playing" }, playing.map((x) => el("span", { class: "team-chip" }, el("i", { style: `background:${x.row.team.color}` }), x.row.team.name, el("small", {}, x.t.locked ? ` ${x.t.locked} of ${x.t.of}` : " not started"))))) : null))
+    el("div", { class: "sa-playing" }, playing.map((x) => el("span", { class: "team-chip", "data-team": x.row.team.id }, el("i", { style: `background:${x.row.team.color}` }), x.row.team.name, el("small", {}, x.t.locked ? ` ${x.t.locked} of ${x.t.of}` : " not started"), cutNote(x.t) ? el("small", { class: "budget-tag" }, ` ${cutNote(x.t)}`) : null)))) : null))
 
-  slot("saBrief", [stationId], () => panel("sa-brief", el("details", {}, el("summary", {}, `The ${station.name} hint the teams can open`), briefView(stationId, { compact: true }))))
+  slot("saBrief", [stationId, s.settings.budget], () => panel("sa-brief", el("details", {}, el("summary", {}, `The ${station.name} brief the teams read first`),
+    el("p", { class: "small muted" }, "Each team sees a decision's settings in its own order, on the dial and in its brief: go by a setting's name, never its position. The caps below are the full ones for this budget level."),
+    briefView(stationId, { compact: true, budget: s.settings.budget }))))
 }
 
 /* ------------------------------------------------------------ restart */

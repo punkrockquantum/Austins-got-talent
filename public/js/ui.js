@@ -221,11 +221,13 @@ export const INSTRUCTIONS = {
     title: "Teams",
     steps: [
       "Open any table on its iPad. First time: type your team name and tap Add your team. After that, tap your team in the list. Your team hub shows the four tables, your seconds found and your position.",
-      "Read the mission card: the problem, the targets and the caps. Need a hint? opens the full brief if you want every figure; it is optional.",
-      "Three choices, one tap each. Each choice locks the moment you tap it and you get one go, so decide as a team first. The scene, the gauges and the cap bars move with every lock.",
-      "The third tap gives your result at once: seconds found per lap, each target hit or missed, what would have found more time, and the principle behind the table.",
+      "Read the brief first. It opens the first time you come to a table: the problem, the rules and the figures of every setting. Then Go to the choices. Read the brief on the mission card opens it again at any time.",
+      "Talk to your Solutions Architect, then choose. Tap a setting and the game asks Are you sure? Back to the brief takes you to the part about that decision; Lock it in locks the choice for good. You get one go at each of the three choices.",
+      "Before the third choice locks, the board shows only what your locked choices decide: for each target and cap, the band that is still possible. It narrows with every lock. Nothing on it says what the customer has now.",
+      "The third lock gives your result at once: seconds found per lap, each target hit or missed, how it compares with the customer's setup, what would have found more time, and the principle behind the table.",
+      "One budget for the whole team. Go over a table's CapEx or yearly OpEx cap and you take a time penalty on the ladder (0.10 to 0.40 s a lap), and the overspend comes out of the caps at the tables you have not finished yet. Those tables and your hub say by how much.",
       "In the zone? Make your case to your Solutions Architect in person: a strong argument can earn one upgrade worth 1–2%.",
-      "Each table builds one part of your car: CFD is aero grip, Datacenter & Power is power, OEMs is consistency, Connectivity is the pit wall. A table you do not finish stays on the standard setup; over a cap or breaking an FIA rule costs you that attribute and a start penalty.",
+      "Each table builds one part of your car: CFD is aero grip, Datacenter & Power is power, OEMs is consistency, Connectivity is the pit wall. A table you do not finish stays on the standard setup; over a cap or breaking an FIA rule costs you that attribute and a start penalty in the race.",
       "When you have done as many tables as you can, tap Enter the race on your hub. That locks your car. One of you then taps Drive to take the wheel, on the iPad or on a phone.",
       "The pill in the corner says where your results go. Linked to the main host: every table and the big screen see what you do. Main host not reachable: carry on, this computer keeps everything and sends it when the link is back.",
     ],
@@ -248,10 +250,11 @@ export const INSTRUCTIONS = {
     title: "Solutions Architects (SA)",
     steps: [
       "On your own phone or laptop (never a team iPad) open the host page, enter the host PIN, pick your table and tap Open my table.",
-      "You see every team that has finished your table: its three choices, FIT, seconds found and whether it is in the zone. Nothing waits for you: a table counts the moment its third choice locks.",
+      "Teams read the brief first, and every choice asks Are you sure? and sends them back to the brief and to you. Be at the table while they choose: help them reason, and leave the choice to them. Each team sees a dial's settings in its own order, so go by a setting's name, never its position.",
+      "You see every team that has finished your table: its three choices, FIT, seconds found and whether it is in the zone or blew the budget. Nothing waits for you: a table counts the moment its third choice locks.",
       "Talk the result through with the team. The question on their screen is a good start.",
       "In the zone and well argued? Tap Add upgrade and pick one feature. One upgrade per team per table: it adds 1–2% to that part of their car and cannot be removed. Upgrades close when the race starts.",
-      "A table that is not in the zone shows why (the missed target or the breach) and cannot be upgraded.",
+      "A table that is not in the zone shows why (the missed target or the breach) and cannot be upgraded. A team that blew a budget at another table arrives at yours with smaller caps: your view says by how much.",
     ],
   },
   host: {
@@ -259,7 +262,7 @@ export const INSTRUCTIONS = {
     steps: [
       "Nothing to set up: the game is open the moment a page is open. Teams add themselves on the table iPads, and the budget level is Standard unless you change it before the first lock.",
       "The timer is optional. Start timer (40 minutes unless you change it), Pause, add or remove minutes, or Reset timer to go back to no timer. When a timer reaches zero every table locks; Start timer or Reset timer reopens play.",
-      "Watch the progress grid: each team against each table is not started, 1 of 3, 2 of 3 or done with its seconds, FIT and any upgrade. Rename or remove a team to fix a typo. Add upgrade lets you add a Solutions Architect's upgrade at any table.",
+      "Watch the progress grid: each team against each table is not started, 1 of 3, 2 of 3 or done with its seconds, FIT and any upgrade. A table over its CapEx or OpEx cap shows its time penalty, and the team's other tables show what came off their caps. Rename or remove a team to fix a typo. Add upgrade lets you add a Solutions Architect's upgrade at any table.",
       "The grid panel shows who has entered the race and which cars have a driver. Start race whenever the room is ready: any team that has not entered is entered with the car it has, and a car with no driver races on autopilot. Computer cars fill the grid to twelve (ten teams get two, three teams get nine): they are in the race and in the classification, and take no points and no place on the podium. Free seat releases a driver's seat before the start.",
       "The race is three laps, about two minutes. Then Show readouts. Clear the race reopens play and releases the grid. Restart the experience empties the game for the next group.",
       "Several computers, one event: each table's computer can run its own copy of the game, linked to one main host. Everything teams do on a linked computer goes to the main host, and the main host's game comes back to every computer. Run the event (the timer, the teams, the race, restart) from the main host's Host controls and show its Projector. The pill in the corner of every screen says whether that computer is linked, and how many changes are waiting if the main host cannot be reached.",
@@ -289,6 +292,65 @@ export function openInstructions(role) {
       ...roles.map((id) => el("section", {}, el("h2", {}, INSTRUCTIONS[id].title), el("ol", {}, INSTRUCTIONS[id].steps.map((s) => el("li", {}, s))))),
       el("button", { class: "btn primary", onclick: close }, "Close")))
   document.body.append(drawer)
+}
+
+/** How long a sheet that opens under a finger ignores taps: a double tap on a setting cannot reach "Lock it in". */
+export const SURE_ARM_MS = 600
+
+/**
+ * "Are you sure?" before a choice locks. A sheet over the page (never the browser's confirm): it
+ * names the decision and the setting tapped, says that it locks for good, and sends the team back
+ * to the brief and to its Solutions Architect. The words are the same whichever setting was
+ * tapped. Resolves "brief" (Back to the brief: the safer action, and where the focus starts),
+ * "lock" (Lock it in) or null (Escape, the close button, a tap outside): only "lock" locks.
+ *
+ * The sheet is fixed over the page and changes nothing in it, so the page neither scrolls nor
+ * shifts. Focus stays inside it and goes back to `returnTo` when it closes. For SURE_ARM_MS after
+ * it opens it ignores taps and clicks, so a double tap on a setting cannot lock through it.
+ */
+export function confirmLock({ station, decision, option, returnTo = null }) {
+  return new Promise((resolve) => {
+    document.getElementById("sureDialog")?.remove()
+    const openedAt = performance.now()
+    const armed = () => performance.now() - openedAt >= SURE_ARM_MS
+    const done = (value) => {
+      document.removeEventListener("keydown", onKey, true)
+      back.remove()
+      if (returnTo?.isConnected) returnTo.focus({ preventScroll: true })
+      resolve(value)
+    }
+    const act = (value) => () => armed() && done(value)
+    const brief = el("button", { class: "btn primary big-btn", id: "sureBrief", type: "button", onclick: act("brief") }, WORDS.backToBrief)
+    const lock = el("button", { class: "btn go big-btn", id: "sureLock", type: "button", onclick: act("lock") }, WORDS.lockItIn)
+    const close = el("button", { class: "btn small-btn quiet sure-close", id: "sureClose", type: "button", "aria-label": "Close without locking", onclick: act(null) }, "✕")
+    const sheet = el("div", { class: "drawer confirm sure fresh", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "sureTitle", "aria-describedby": "sureText" },
+      close,
+      el("h2", { id: "sureTitle" }, WORDS.areYouSure),
+      el("p", { class: "sure-choice", id: "sureChoice" }, `${decision.name}: `, el("b", {}, option.name)),
+      el("div", { id: "sureText" },
+        el("p", {}, "This locks the choice for your team. It cannot be changed."),
+        el("p", {}, `Before you lock it: go back to the brief for ${station.name}, and talk it through with your Solutions Architect.`)),
+      el("div", { class: "sure-actions" }, brief, lock))
+    const back = el("div", { id: "sureDialog", class: "drawer-back sure-back", onclick: (e) => e.target === back && armed() && done(null) }, sheet)
+    const order = [brief, lock, close]
+    function onKey(e) {
+      if (e.key === "Escape") {
+        e.preventDefault()
+        e.stopPropagation()
+        return done(null)
+      }
+      /* Enter and Space act on the focused button once the sheet is armed; until then they do nothing (a key held down on the setting cannot lock). */
+      if ((e.key === "Enter" || e.key === " ") && !armed()) return e.preventDefault()
+      if (e.key !== "Tab") return
+      e.preventDefault()
+      const at = order.indexOf(document.activeElement)
+      order[(at + (e.shiftKey ? order.length - 1 : 1) + order.length) % order.length].focus({ preventScroll: true })
+    }
+    document.addEventListener("keydown", onKey, true)
+    document.body.append(back)
+    brief.focus({ preventScroll: true })
+    setTimeout(() => sheet.classList.remove("fresh"), SURE_ARM_MS)
+  })
 }
 
 /** A confirmation dialog that returns a promise (iPad Safari blocks window.confirm in some kiosk modes). */
@@ -327,13 +389,19 @@ export const WORDS = {
   standardSetup: "The standard setup",
   howProviderHelps: "How a provider helps",
   principle: "The principle",
-  oneShot: "Each choice locks the moment you tap it. You get one go.",
-  tapToLock: "Tap once to lock",
-  hintWaits: "The board's own advice appears once all three are locked.",
+  oneShot: "Read the brief, talk to your SA, choose, confirm. A locked choice is final.",
+  tapToChoose: "Tap a setting to choose",
+  hintWaits: "The bands show what is still possible. The result comes with the third lock.",
+  areYouSure: "Are you sure?",
+  backToBrief: "Back to the brief",
+  lockItIn: "Lock it in",
+  readBrief: "Read the brief",
+  goToChoices: "Go to the choices",
+  comparedWithToday: "Compared with the customer's setup today",
+  budgetBlown: "Budget blown",
   locked: "Locked",
   lockedCount: (n, of = 3) => `Locked ${n} of ${of}`,
   allLocked: "All three locked",
-  needHint: "Need a hint?",
   nextTable: "Next table",
   foundMore: "What would have found more time",
   winningSetup: "Nothing: that is a winning setup.",

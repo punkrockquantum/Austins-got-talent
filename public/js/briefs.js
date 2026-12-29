@@ -1,17 +1,20 @@
 /**
- * The four briefs behind "Need a hint?" on each table. Optional reading: plain English, round
- * numbers, and every figure a careful reader needs. They state the rules and the facts of each
- * setting, never which setting to pick: connecting a rule to a setting is the team's job, and the
- * verdict teaches the rest. Every figure is the game's own (see catalog.js); the host's budget
- * level moves the cap lines, which the view notes under the rules.
+ * The four briefs: what a team reads first at each table, and goes back to before it locks a
+ * choice. Plain English, round numbers, and every figure a careful reader needs, short enough to
+ * read standing at a table. They state the problem, the rules and the facts of each setting,
+ * never which setting to pick, and never what the customer has today: connecting a rule to a
+ * setting is the team's job, and the verdict teaches the rest. Every figure is the game's own (see
+ * catalog.js). The table's caps are not written here: the view states them, as they stand for the
+ * team reading (the host's budget level, less anything an overspend elsewhere has taken).
  *
  * Shape per table: situation → what the team wants → the rules → the three decisions (one line per
- * setting, in the order the dial shows them) → how a provider helps → words to know. Pure data;
+ * setting, by the setting's id: the view lists them in the order that team's dial shows them) →
+ * how a provider helps → words to know (the last two are further reading). Pure data;
  * briefview.js renders it.
  */
 import { decision } from "./catalog.js"
 
-/** One decision: its name and question come from the catalog, so the hint and the dial always agree. */
+/** One decision: its name and question come from the catalog, so the brief and the dial always agree. `settings` is one line per setting id. */
 const d = (id, settings, tradeOff) => ({ id, name: decision(id).name, what: decision(id).what, settings, tradeOff })
 const w = (term, gloss) => ({ term, gloss })
 
@@ -29,24 +32,23 @@ export const BRIEFS = {
     rules: [
       "The FIA wants two encrypted tunnels on separate paths between track and factory [FIA 5.3].",
       "Car data must leave the garage on the wired umbilical, never over Wi-Fi [FIA 5.2].",
-      "This table's caps: $600k of CapEx and $700k of yearly OpEx. Over either cap, the FIA rejects the budget and the table finds no time.",
     ],
     decisions: [
-      d("link", [
-        "Two paths + satellite: $300k CapEx, $380k a year, up 99.99% of the time.",
-        "Two diverse paths: $150k CapEx, $220k a year, up 99.9% of the time.",
-        "Single tunnel: $50k CapEx, $100k a year, up 99.0% of the time.",
-      ], "More paths mean fewer dropped calls, but each path costs money every year."),
-      d("path", [
-        "Public internet: free to build, $30k a year, about 180 ms.",
-        "Private cross-connect: $100k CapEx, $250k a year, about 95 ms.",
-        "Dark fibre: $400k CapEx, $450k a year, about 70 ms.",
-      ], "The faster the route, the more it costs. This sets most of the latency: add the garage figure below to get your total."),
-      d("garage", [
-        "Wired umbilical: no CapEx, $50k a year, adds about 15 ms.",
-        "Umbilical + edge cache: $250k CapEx, $100k a year, saves about 20 ms.",
-        "Garage Wi-Fi: no cost, saves about 15 ms.",
-      ], "Each way out of the garage has its own speed and its own price."),
+      d("link", {
+        satellite: "Two paths + satellite: $300k CapEx, $380k a year, up 99.99% of the time.",
+        redundant: "Two diverse paths: $150k CapEx, $220k a year, up 99.9% of the time.",
+        single: "Single tunnel: $50k CapEx, $100k a year, up 99.0% of the time.",
+      }, "More paths mean fewer dropped calls, but each path costs money every year."),
+      d("path", {
+        public: "Public internet: free to build, $30k a year, about 180 ms.",
+        crossconnect: "Private cross-connect: $100k CapEx, $250k a year, about 95 ms.",
+        darkfibre: "Dark fibre: $400k CapEx, $450k a year, about 70 ms.",
+      }, "The faster the route, the more it costs. This sets most of the latency: add the garage figure below to get your total."),
+      d("garage", {
+        umbilical: "Wired umbilical: no CapEx, $50k a year, adds about 15 ms.",
+        edge: "Umbilical + edge cache: $250k CapEx, $100k a year, saves about 20 ms.",
+        wifi: "Garage Wi-Fi: no cost, saves about 15 ms.",
+      }, "Each way out of the garage has its own speed and its own price."),
     ],
     provider: [
       "Carriers and connectivity partners sell two diverse fibre routes and satellite backup as one managed service, so the customer does not build or monitor the links.",
@@ -66,33 +68,32 @@ export const BRIEFS = {
   oem: {
     title: "OEMs brief",
     situation: [
-      "The factory's servers are a generation old. The team wants a refresh this season, but the FIA's cost cap limits what it can spend, and the first race is only a few months away.",
+      "The factory's servers are due a refresh this season, but the FIA's cost cap limits what the team can spend, and the first race is only a few months away.",
     ],
     wants: [
-      "At least twice (2.0×) today's performance.",
+      "At least twice (2.0×) the old servers' performance.",
       "A failed node fixed within 4 hours on a race weekend.",
       "Hardware delivered in 12 weeks or less, before the first race.",
     ],
     rules: [
       "Everything bought outright counts against the CapEx envelope; anything paid monthly or yearly counts as OpEx under the $215M cost cap.",
-      "This table's caps: $3.4M of CapEx and $1.9M of yearly OpEx. Over either cap, the FIA rejects the budget and the table finds no time.",
     ],
     decisions: [
-      d("vendor", [
-        "Last-generation servers: $2.4M, 1.4× today's performance, delivered in 4 weeks.",
-        "Dell, HPE or Lenovo: $4.0M, 2.2× performance, 10 weeks (4 weeks as-a-service, because the OEM holds stock).",
-        "NVIDIA DGX, newest: $6.5M, 3.2× performance, 18 weeks.",
-      ], "Newer hardware is faster, dearer and slower to arrive."),
-      d("payment", [
-        "Buy outright: the whole price this year, from CapEx.",
-        "Lease: no CapEx; about 32% of the price every year as OpEx, over three years.",
-        "As-a-service: no CapEx; about 35% of the price every year, and the OEM bundles support. Dell, HPE and Lenovo offer it.",
-      ], "Buying spends the envelope in one go; leasing and as-a-service move the cost into the yearly cap."),
-      d("support", [
-        "Basic: parts by post, fixed in about 72 hours; adds 2% a year.",
-        "Next business day: an engineer the next working day, fixed in about 24 hours; adds 4% a year.",
-        "4-hour, 24/7: an engineer and parts on site within 4 hours; adds 6% a year (2% under as-a-service).",
-      ], "Faster cover costs more every year."),
+      d("vendor", {
+        lastgen: "Last-generation servers: $2.4M, 1.4× the old servers' performance, delivered in 4 weeks.",
+        tier1: "Dell, HPE or Lenovo: $4.0M, 2.2× performance, 10 weeks (4 weeks as-a-service, because the OEM holds stock).",
+        dgx: "NVIDIA DGX, newest: $6.5M, 3.2× performance, 18 weeks.",
+      }, "Newer hardware is faster, dearer and slower to arrive."),
+      d("payment", {
+        buy: "Buy outright: the whole price this year, from CapEx.",
+        lease: "Lease: no CapEx; about 32% of the price every year as OpEx, over three years.",
+        aas: "As-a-service: no CapEx; about 35% of the price every year, and the OEM bundles support. Dell, HPE and Lenovo offer it.",
+      }, "Buying spends the envelope in one go; leasing and as-a-service move the cost into the yearly cap."),
+      d("support", {
+        basic: "Basic: parts by post, fixed in about 72 hours; adds 2% a year.",
+        nbd: "Next business day: an engineer the next working day, fixed in about 24 hours; adds 4% a year.",
+        "4h": "4-hour, 24/7: an engineer and parts on site within 4 hours; adds 6% a year (2% under as-a-service).",
+      }, "Faster cover costs more every year."),
     ],
     provider: [
       "OEMs offer leasing and as-a-service so the customer refreshes now and pays monthly, inside the cost cap, with support included.",
@@ -121,25 +122,25 @@ export const BRIEFS = {
     ],
     rules: [
       "Race-critical infrastructure needs N+1 power and cooling [FIA 4.1].",
-      "This table's caps: $1.0M of CapEx and $1.0M of yearly OpEx, plus the site's own power supply. Over any of them, the FIA rejects the budget and the table finds no time.",
+      "The site's own power supply is a limit too: a cluster that needs more than the site supplies is not allowed.",
       "Your yearly power bill is roughly: cluster kW × PUE × the site's price per kW.",
     ],
     decisions: [
-      d("location", [
-        "Cheap-power region: no CapEx, $900 per kW a year, a 2,000 kW supply, PUE −0.05, one grid feed.",
-        "Factory server room: $300k to fit out, $1,500 per kW a year, a 300 kW supply, PUE +0.10, one power feed.",
-        "Colo near the factory: no CapEx, $1,900 per kW a year, a 1,500 kW supply, N+1 power and cooling.",
-      ], "The site decides the power price, how much power there is and what backs it up."),
-      d("cooling", [
-        "Air: no CapEx, cools 280 kW, PUE 1.50.",
-        "Rear-door water: $400k, cools 450 kW, PUE 1.30.",
-        "Direct-to-chip liquid: $750k, cools 800 kW, PUE 1.12.",
-      ], "Better cooling costs more up front but cuts every year's power bill through a lower PUE."),
-      d("power", [
-        "Capped at 85%: the cluster needs 340 kW and runs about 4% slower.",
-        "Standard: the cluster needs 400 kW.",
-        "Max boost: the cluster needs 440 kW and runs about 5% faster.",
-      ], "Running harder needs more cooling and costs more every year; a cap trims the bill."),
+      d("location", {
+        cheap: "Cheap-power region: no CapEx, $900 per kW a year, a 2,000 kW supply, PUE −0.05, one grid feed.",
+        factory: "Factory server room: $300k to fit out, $1,500 per kW a year, a 300 kW supply, PUE +0.10, one power feed.",
+        colo: "Colo near the factory: no CapEx, $1,900 per kW a year, a 1,500 kW supply, N+1 power and cooling.",
+      }, "The site decides the power price, how much power there is and what backs it up."),
+      d("cooling", {
+        air: "Air: no CapEx, cools 280 kW, PUE 1.50.",
+        reardoor: "Rear-door water: $400k, cools 450 kW, PUE 1.30.",
+        liquid: "Direct-to-chip liquid: $750k, cools 800 kW, PUE 1.12.",
+      }, "Better cooling costs more up front but cuts every year's power bill through a lower PUE."),
+      d("power", {
+        cap85: "Capped at 85%: the cluster needs 340 kW and runs about 4% slower.",
+        rated: "Rated power: the cluster needs 400 kW.",
+        boost: "Max boost: the cluster needs 440 kW and runs about 5% faster.",
+      }, "Running harder needs more cooling and costs more every year; a cap trims the bill."),
     ],
     provider: [
       "A colo with liquid-ready halls gives the customer N+1 power and cooling as a monthly service, instead of a building project.",
@@ -168,24 +169,24 @@ export const BRIEFS = {
     rules: [
       "The FIA measures every team's CFD compute and caps it [FIA 2.4]. Going over the cap is a breach, however fast the cluster is.",
       "GPUs are billed at their peak FP64 rate whatever precision they run, so they use up the allowance faster [FIA 2.2].",
-      "This table's caps: $3.6M of CapEx and $500k of yearly OpEx, and the hall supplies 400 kW. Over any of them, the table finds no time.",
+      "The hall supplies 400 kW: a cluster that needs more is not allowed.",
     ],
     decisions: [
-      d("size", [
-        "8 nodes: one rack.",
-        "16 nodes: two racks.",
-        "28 nodes: four racks.",
-      ], "Cycles a week, cost, power and the share of the FIA cap all scale with the node count."),
-      d("chips", [
-        "CPU only: $150k, $15k a year, 10 kW, about 0.75 cycles a week, 5.6% of the FIA cap.",
-        "Mixed CPU + GPU: $185k, $22k a year, 13 kW, about 0.8 cycles a week, 5.3% of the cap.",
-        "GPU heavy: $300k, $35k a year, 18 kW, 1 cycle a week, 6.5% of the cap.",
-      ], "Multiply each figure by the node count to get the cluster's cycles, cost, power and share of the cap."),
-      d("storage", [
-        "Parallel + flash cache: $900k, $90k a year; feeds 40 CPU nodes or 17 GPU nodes.",
-        "Parallel file system: $600k, $60k a year; feeds 30 CPU nodes, 20 mixed or 13 GPU nodes.",
-        "Office NAS: $150k, $20k a year; feeds about 10 CPU nodes or 4 GPU nodes.",
-      ], "Storage must keep up with the nodes you buy, or expensive nodes sit idle."),
+      d("size", {
+        small: "8 nodes: one rack.",
+        medium: "16 nodes: two racks.",
+        large: "28 nodes: four racks.",
+      }, "Cycles a week, cost, power and the share of the FIA cap all scale with the node count."),
+      d("chips", {
+        cpu: "CPU only: $150k, $15k a year, 10 kW, about 0.75 cycles a week, 5.6% of the FIA cap.",
+        mixed: "Mixed CPU + GPU: $185k, $22k a year, 13 kW, about 0.8 cycles a week, 5.3% of the cap.",
+        gpu: "GPU heavy: $300k, $35k a year, 18 kW, 1 cycle a week, 6.5% of the cap.",
+      }, "Multiply each figure by the node count to get the cluster's cycles, cost, power and share of the cap."),
+      d("storage", {
+        cache: "Parallel + flash cache: $900k, $90k a year; feeds 40 CPU nodes or 17 GPU nodes.",
+        parallel: "Parallel file system: $600k, $60k a year; feeds 30 CPU nodes, 20 mixed or 13 GPU nodes.",
+        basic: "Office NAS: $150k, $20k a year; feeds about 10 CPU nodes or 4 GPU nodes.",
+      }, "Storage must keep up with the nodes you buy, or expensive nodes sit idle."),
     ],
     provider: [
       "Partners size the cluster to the FIA cap, so no paid-for node sits idle, and benchmark the customer's CFD code to pick the chips that do the most inside it.",
@@ -206,14 +207,31 @@ export const BRIEFS = {
 
 export const briefFor = (stationId) => BRIEFS[stationId] || null
 
-/** Every sentence of a brief, in reading order (for word counts and tests). */
-export function briefText(stationId) {
+/**
+ * The budget rule, as every brief and every mission card states it: once, plainly, before a team
+ * chooses. It says what overspending costs, not which settings are dear (their costs are on them).
+ */
+export const BUDGET_RULE = "One budget for your whole team. Go over a cap at this table and you take a time penalty on the ladder, and the overspend comes out of the caps at the tables you have not finished yet."
+
+/** A decision's settings in the order given (a team's own order of the dial), or the catalog's. */
+export const settingLines = (dec, order = decision(dec.id).options) => order.map((o) => dec.settings[o.id])
+
+/** What a team reads before it chooses, in reading order: the brief without its further reading (for word counts and tests). */
+export function briefCore(stationId) {
   const b = briefFor(stationId)
   if (!b) return ""
-  const parts = [b.title, ...b.situation, ...b.wants, ...b.rules]
-  for (const dec of b.decisions) parts.push(dec.name, dec.what, ...dec.settings, dec.tradeOff)
-  parts.push(...b.provider, ...b.words.map((x) => `${x.term}: ${x.gloss}`))
+  const parts = [b.title, ...b.situation, ...b.wants, ...b.rules, BUDGET_RULE]
+  for (const dec of b.decisions) parts.push(dec.name, dec.what, ...settingLines(dec), dec.tradeOff)
   return parts.join(" ")
 }
 
-export const briefWordCount = (stationId) => briefText(stationId).split(/\s+/).filter(Boolean).length
+/** Every sentence of a brief, further reading included. */
+export function briefText(stationId) {
+  const b = briefFor(stationId)
+  if (!b) return ""
+  return [briefCore(stationId), ...b.provider, ...b.words.map((x) => `${x.term}: ${x.gloss}`)].join(" ")
+}
+
+const words = (text) => text.split(/\s+/).filter(Boolean).length
+export const briefWordCount = (stationId) => words(briefText(stationId))
+export const briefCoreWordCount = (stationId) => words(briefCore(stationId))

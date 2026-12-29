@@ -3,6 +3,7 @@ import { el, WORDS } from "./ui.js"
 import { boardThumb } from "./board.js"
 import { carBars } from "./carview.js"
 import { raceTime } from "./report.js"
+import { secondsText } from "./model.js"
 import { RACE_POINT_MULT } from "./raceday.js"
 import { carIcon, carMark } from "./f1car.js"
 
@@ -15,7 +16,7 @@ export function readoutCard(readout) {
       el("i", { style: `background:${team.color}` }),
       el("div", {}, el("h2", {}, team.name), el("span", { class: "muted small" }, `${result.finished} of ${readout.boards.length} tables finished`)),
       el("div", { class: "readout-result" },
-        el("div", { class: "readout-seconds" }, el("b", {}, `${result.seconds.toFixed(2)} s`), el("span", {}, "found per lap")),
+        el("div", { class: "readout-seconds" }, el("b", {}, secondsText(result.seconds)), el("span", {}, result.seconds < 0 ? "per lap, in budget penalties" : "found per lap")),
         el("div", {}, el("b", {}, ordinal(result.position)), el("span", {}, `of ${result.of} team${result.of === 1 ? "" : "s"}`)),
         result.npcs ? el("div", { class: "readout-beat" }, el("b", {}, `${result.beat}/${result.npcs}`), el("span", {}, "computer cars beaten")) : null,
         el("div", {}, el("b", {}, ordinal(result.grid)), el("span", {}, "on the grid")),

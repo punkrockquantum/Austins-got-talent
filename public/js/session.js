@@ -10,8 +10,8 @@
  */
 
 export const PHASES = [
-  { id: "open", name: "Open session", idle: "No timer", line: "Add your team at any table, read the mission card and make your three choices. Each one locks the moment you tap it." },
-  { id: "play", name: "Play", idle: "--:--", line: "Read the mission card and make your three choices. Each one locks the moment you tap it." },
+  { id: "open", name: "Open session", idle: "No timer", line: "Add your team at any table. Read the brief, talk to your Solutions Architect, choose, confirm." },
+  { id: "play", name: "Play", idle: "--:--", line: "Read the brief, talk to your Solutions Architect, choose, confirm. A locked choice is final." },
   { id: "paused", name: "Paused", idle: "--:--", line: "The timer is paused. Tables stay open." },
   { id: "ended", name: "Time is up", idle: "TIME", line: "Time is up: every table is locked. The race is next." },
   { id: "race", name: "Race", idle: "RACE", line: "The Austin Grand Prix: three laps, in the cars the teams built." },

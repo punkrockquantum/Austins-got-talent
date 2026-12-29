@@ -7,8 +7,11 @@
  * Pure SVG + CSS (plus SMIL motion for the data packets, which Safari supports natively). Animations
  * pause while the page is hidden. `still` scenes (thumbnails) carry no animation at all.
  *
- * While a team is still choosing, a scene never names the setting of a dial that is not locked yet:
- * each draw function is told which dials are locked (`has(dial)`) and leaves the rest unnamed.
+ * While a team is still choosing, a scene draws only what the locked dials decide: each draw
+ * function is told which dials are locked (`has(dial)`) and is given the table's outlook (`look`,
+ * model.js: the range still possible for every target and cap) instead of a finished board. It is
+ * never given the standard setup, so nothing it draws can say which setting that is. The full
+ * picture, and the comparison with the standard setup, arrive with the verdict.
  */
 import * as C from "./catalog.js"
 import { boardFor, pickedOption } from "./model.js"
@@ -34,6 +37,9 @@ const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v))
 const show = (node, on) => node.classList.toggle("off", !on)
 const money = (v) => (Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}k`)
 const opt = (board, dial) => pickedOption(dial, board.choices)
+/** While choosing: one target or cap of the outlook, and whether the locked dials already fix its value. */
+const seen = (look, id) => look.targets.find((t) => t.id === id) || look.caps.find((c) => c.id === id)
+const fixed = (x) => x.min !== undefined && x.min === x.max
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
@@ -98,7 +104,28 @@ function computeScene(root) {
   const counter = text(26, 34, "", { class: "scene-counter" })
   const flag = fiaFlag(40, 120, "2.4")
   root.append(display, counter, flag)
-  return (board) => {
+  return (board, has, look) => {
+    if (look) {
+      const visible = 5 + 3 * look.lockedCount
+      LINE_ORDER.forEach((index, rank) => {
+        const line = lines[index]
+        show(line.node, rank < visible)
+        line.node.setAttribute("d", line.d.smooth)
+        line.node.classList.remove("rough")
+      })
+      root.dataset.streams = String(visible)
+      root.dataset.flow = "open"
+      arrows.style.setProperty("--df", (0.35 + 0.2 * look.lockedCount).toFixed(2))
+      const breach = look.fia.some((f) => f.rule === "2.4")
+      show(flag, breach)
+      const cyc = seen(look, "cycles")
+      cyclesText.textContent = `${cyc.display} cycles a week`
+      cyclesText.classList.toggle("bad", cyc.state === "missed")
+      targetText.textContent = `Target 10+ · ${seen(look, "usage").display} of FIA cap`
+      lapText.textContent = breach ? "Not allowed" : "Lap time: at the verdict"
+      counter.textContent = ""
+      return
+    }
     const v = board.values
     const cycles = Math.round(v.cycles * 10) / 10
     const visible = Math.round(clamp(3 + cycles * 0.75, 3, 14))
@@ -160,10 +187,47 @@ function dcScene(root) {
   const powerFill = s("rect", { x: 150, y: 20, height: 10, rx: 5, class: "meter-fill" })
   const powerText = text(420, 29, "", { class: "meter-text" })
   root.append(sign, gens, feed, racks, air, liquid, shimmer, throttle, pue, powerTrack, powerFill, s("line", { x1: 150 + 260 / 1.3, y1: 14, x2: 150 + 260 / 1.3, y2: 36, class: "meter-target" }), powerText)
-  return (board, has) => {
-    const v = board.values
+  const setPue = (value, label) => {
+    const frac = value === null ? 0 : clamp((value - 1) / 0.8)
+    pueFill.setAttribute("y", String(157 - frac * 154))
+    pueFill.setAttribute("height", String(frac * 154))
+    pueFill.classList.toggle("bad", value !== null && value > 1.3)
+    const ty = 157 - ((1.3 - 1) / 0.8) * 154
+    pueTarget.setAttribute("y1", String(ty))
+    pueTarget.setAttribute("y2", String(ty))
+    pueText.textContent = label
+  }
+  const setCooling = (kind) => {
+    show(air, kind === "air")
+    racks.classList.toggle("has-reardoor", kind === "reardoor")
+    show(liquid, kind === "liquid")
+    root.dataset.cooling = kind || "open"
+  }
+  return (board, has, look) => {
     const ch = board.choices
     sign.textContent = has("location") ? SITE_NAME[ch.location] : ""
+    if (look) {
+      racks.classList.remove("throttled", "boost")
+      root.dataset.glow = "open"
+      racks.style.setProperty("--glow", (0.4 + 0.15 * look.lockedCount).toFixed(2))
+      const capacity = seen(look, "capacity")
+      throttle.textContent = capacity.state === "missed" ? `Power and cooling for ${capacity.display} of the need` : ""
+      throttle.classList.toggle("bad", capacity.state === "missed")
+      show(shimmer, false)
+      setCooling(has("cooling") ? ch.cooling : "")
+      const backup = seen(look, "nplus1").state
+      show(gens, backup === "secured")
+      feed.textContent = backup === "missed" ? "Single feed, no N+1" : ""
+      const pueLook = seen(look, "pue")
+      setPue(fixed(pueLook) ? pueLook.min : null, `PUE ${pueLook.display}`)
+      const p = seen(look, "power")
+      const known = fixed(p) && p.cap === p.capMin
+      powerFill.setAttribute("width", String(known ? 260 * clamp(p.min / p.cap / 1.3) : 0))
+      powerFill.classList.toggle("bad", p.state === "over")
+      powerText.textContent = `${p.display} available`
+      return
+    }
+    const v = board.values
     const gpu = Math.round(clamp(v.capacity / 100) * 100)
     racks.classList.toggle("throttled", gpu < 100)
     racks.classList.toggle("boost", ch.power === "boost" && gpu >= 100)
@@ -172,20 +236,10 @@ function dcScene(root) {
     throttle.textContent = gpu < 100 ? `GPUs running at ${gpu}%` : `GPUs at 100%${ch.power === "cap85" && has("power") ? " (85% power cap)" : ""}`
     throttle.classList.toggle("bad", gpu < 100)
     show(shimmer, ch.cooling === "air" && (ch.power === "boost" || gpu < 100))
-    show(air, ch.cooling === "air")
-    racks.classList.toggle("has-reardoor", ch.cooling === "reardoor")
-    show(liquid, ch.cooling === "liquid")
-    root.dataset.cooling = ch.cooling
+    setCooling(ch.cooling)
     show(gens, Boolean(v.nplus1))
-    feed.textContent = v.nplus1 || !has("location") ? "" : "Single feed, no N+1"
-    const frac = clamp((v.pue - 1) / 0.8)
-    pueFill.setAttribute("y", String(157 - frac * 154))
-    pueFill.setAttribute("height", String(frac * 154))
-    pueFill.classList.toggle("bad", v.pue > 1.3)
-    const ty = 157 - ((1.3 - 1) / 0.8) * 154
-    pueTarget.setAttribute("y1", String(ty))
-    pueTarget.setAttribute("y2", String(ty))
-    pueText.textContent = `PUE ${v.pue.toFixed(2)}`
+    feed.textContent = v.nplus1 ? "" : "Single feed, no N+1"
+    setPue(v.pue, `PUE ${v.pue.toFixed(2)}`)
     const p = board.caps.find((c) => c.id === "power")
     powerFill.setAttribute("width", String(260 * clamp(p.used / p.cap / 1.3)))
     powerFill.classList.toggle("bad", p.over > 0)
@@ -239,30 +293,44 @@ function networkScene(root, still) {
   const latTarget = s("line", { x1: 270 + 260 * (120 / 250), x2: 270 + 260 * (120 / 250), y1: 190, y2: 212, class: "meter-target" })
   const online = text(400, 22, "", { class: "meter-text", "text-anchor": "middle" })
   root.append(satellite, cloud, packets, drops, garage, flag, latTrack, latFill, latTarget, latency, online)
-  return (board, has) => {
-    const v = board.values
+  return (board, has, look) => {
     const ch = board.choices
-    const routeClass = { public: "route-public", crossconnect: "route-private", darkfibre: "route-dark" }[ch.path]
-    for (const p of [paths.main, paths.second]) p.setAttribute("class", `route ${routeClass}`)
-    show(paths.second, ch.link !== "single")
-    show(paths.sat, ch.link === "satellite")
-    show(satellite, ch.link === "satellite")
-    show(cloud, ch.path === "public" && has("path"))
-    show(drops, ch.path === "public" || ch.link === "single")
-    root.dataset.paths = String(1 + (ch.link !== "single" ? 1 : 0) + (ch.link === "satellite" ? 1 : 0))
-    root.dataset.drops = String(ch.path === "public" || ch.link === "single")
-    const dur = `${(Math.max(60, v.latency) * 0.012).toFixed(2)}s`
+    /* While choosing, a dial that is not locked draws nothing: one plain route, no second path, no garage kit. */
+    const link = has("link") ? ch.link : ""
+    const route = has("path") ? ch.path : ""
+    const out = has("garage") ? ch.garage : ""
+    const routeClass = { public: " route-public", crossconnect: " route-private", darkfibre: " route-dark" }[route] || ""
+    for (const p of [paths.main, paths.second]) p.setAttribute("class", `route${routeClass}`)
+    const second = link === "redundant" || link === "satellite"
+    show(paths.second, second)
+    show(paths.sat, link === "satellite")
+    show(satellite, link === "satellite")
+    show(cloud, route === "public")
+    show(drops, route === "public" || link === "single")
+    root.dataset.paths = link ? String(1 + (second ? 1 : 0) + (link === "satellite" ? 1 : 0)) : "open"
+    root.dataset.drops = String(route === "public" || link === "single")
+    const lat = look ? seen(look, "latency") : null
+    const ms = look ? (fixed(lat) ? lat.min : null) : board.values.latency
+    const dur = ms === null ? "1.60s" : `${(Math.max(60, ms) * 0.012).toFixed(2)}s`
     for (const [key, list] of Object.entries(lanes)) {
-      const on = key === "main" || (key === "second" && ch.link !== "single") || (key === "sat" && ch.link === "satellite")
+      const on = key === "main" || (key === "second" && second) || (key === "sat" && link === "satellite")
       for (const p of list) {
         show(p.dot, on)
         if (p.motion.getAttribute("dur") !== dur) p.motion.setAttribute("dur", key === "sat" ? `${(parseFloat(dur) * 1.4).toFixed(2)}s` : dur)
       }
     }
-    show(wifi, ch.garage === "wifi")
-    show(edge, ch.garage === "edge")
-    show(flag, ch.garage === "wifi")
-    latFill.setAttribute("width", String(260 * clamp(v.latency / 250)))
+    show(wifi, out === "wifi")
+    show(edge, out === "edge")
+    show(flag, out === "wifi")
+    latFill.setAttribute("width", String(ms === null ? 0 : 260 * clamp(ms / 250)))
+    if (look) {
+      latFill.classList.toggle("bad", lat.state === "missed")
+      latency.textContent = `Strategy call lands in ${lat.display} · target 120 ms`
+      latency.classList.toggle("bad", lat.state === "missed")
+      online.textContent = `Online ${seen(look, "availability").display} of the race weekend · target 99.9%`
+      return
+    }
+    const v = board.values
     latFill.classList.toggle("bad", v.latency > 120)
     latency.textContent = `Strategy call lands in ${Math.round(v.latency)} ms · target 120 ms`
     latency.classList.toggle("bad", v.latency > 120)
@@ -272,7 +340,8 @@ function networkScene(root, still) {
 
 /* ------------------------------------------------------------ OEMs: the rack row and the purse */
 
-const HW_LABEL = { incumbent: "Last-generation kit", tier1: "Dell · HPE · Lenovo", dgx: "NVIDIA DGX" }
+const HW_LABEL = { lastgen: "Last-generation kit", tier1: "Dell · HPE · Lenovo", dgx: "NVIDIA DGX" }
+const FIX_LABEL = { basic: "Fix in 72 h: parts by post", nbd: "Fix next day", "4h": "Fix in 4 h, 24/7" }
 
 function oemScene(root) {
   root.append(s("rect", { x: 6, y: 6, width: 788, height: 228, rx: 16, class: "sky" }))
@@ -309,25 +378,41 @@ function oemScene(root) {
   const leadText = text(80, -22, "", { class: "meter-text", "text-anchor": "middle" })
   cal.append(raceFlag, delivery, leadText)
   root.append(rack, hwText, perfTrack, perfFill, perfTarget, perfText, capex.g, opex.g, payText, clock, clockText, cal)
-  return (board, has) => {
-    const v = board.values
+  const setJar = (jarNode, used, cap, over, label) => {
+    const frac = used === null || !(cap > 0) ? 0 : clamp(used / cap / 1.4)
+    jarNode.fill.setAttribute("y", String(106 - frac * 102))
+    jarNode.fill.setAttribute("height", String(frac * 102))
+    jarNode.fill.classList.toggle("bad", over)
+    jarNode.value.textContent = label
+  }
+  return (board, has, look) => {
     const ch = board.choices
-    rack.setAttribute("class", `oem-rack hw-${ch.vendor}`)
-    root.dataset.hardware = ch.vendor
+    rack.setAttribute("class", `oem-rack hw-${has("vendor") ? ch.vendor : "open"}`)
+    root.dataset.hardware = has("vendor") ? ch.vendor : "open"
     hwText.textContent = has("vendor") ? HW_LABEL[ch.vendor] : ""
+    payText.textContent = has("payment") ? opt(board, "payment").name : ""
+    clock.setAttribute("class", `support-clock sup-${has("support") ? ch.support : "open"}`)
+    if (look) {
+      const perf = seen(look, "perf")
+      perfFill.setAttribute("width", String(fixed(perf) ? 280 * clamp(perf.min / 3.5) : 0))
+      perfFill.classList.toggle("bad", perf.state === "missed")
+      perfText.textContent = `${perf.display} the old servers · target 2×`
+      for (const [jarNode, cap] of [[capex, seen(look, "capex")], [opex, seen(look, "opex")]]) setJar(jarNode, fixed(cap) ? cap.min : null, cap.cap, cap.state === "over", cap.spend)
+      clockText.textContent = has("support") ? FIX_LABEL[ch.support] : `Fix in ${seen(look, "fix").display}`
+      const lead = seen(look, "lead")
+      show(delivery, fixed(lead))
+      delivery.setAttribute("cx", String(160 * clamp((fixed(lead) ? lead.min : 0) / 24)))
+      delivery.classList.toggle("bad", lead.state === "missed")
+      leadText.textContent = `Delivered in ${lead.display}`
+      return
+    }
+    const v = board.values
     perfFill.setAttribute("width", String(280 * clamp(v.perf / 3.5)))
     perfFill.classList.toggle("bad", v.perf < 2)
-    perfText.textContent = `${v.perf.toFixed(1)}× today's performance · target 2×`
-    for (const [jarNode, cap] of [[capex, board.caps.find((c) => c.id === "capex")], [opex, board.caps.find((c) => c.id === "opex")]]) {
-      const frac = clamp(cap.used / cap.cap / 1.4)
-      jarNode.fill.setAttribute("y", String(106 - frac * 102))
-      jarNode.fill.setAttribute("height", String(frac * 102))
-      jarNode.fill.classList.toggle("bad", cap.over > 0)
-      jarNode.value.textContent = `${money(cap.used)} of ${money(cap.cap)}`
-    }
-    payText.textContent = has("payment") ? opt(board, "payment").name : ""
-    clock.setAttribute("class", `support-clock sup-${ch.support}`)
-    clockText.textContent = has("support") ? { basic: "Fix in 72 h: parts by post", nbd: "Fix next day", "4h": "Fix in 4 h, 24/7" }[ch.support] : `Fix in ${Math.round(v.fix)} h`
+    perfText.textContent = `${v.perf.toFixed(1)}× the old servers · target 2×`
+    for (const [jarNode, cap] of [[capex, board.caps.find((c) => c.id === "capex")], [opex, board.caps.find((c) => c.id === "opex")]]) setJar(jarNode, cap.used, cap.cap, cap.over > 0, money(cap.used))
+    clockText.textContent = FIX_LABEL[ch.support]
+    show(delivery, true)
     delivery.setAttribute("cx", String(160 * clamp(v.lead / 24)))
     delivery.classList.toggle("bad", v.lead > 12)
     leadText.textContent = `Delivered in ${Math.round(v.lead)} weeks`
@@ -347,7 +432,7 @@ const LABELS = {
   dc: {
     location: (b) => ({ factory: "Factory room: no N+1 backup", colo: "Colo: N+1 power and cooling", cheap: "Cheap region: single grid feed" })[b.choices.location],
     cooling: (b) => `${{ air: "Air", reardoor: "Rear-door", liquid: "Liquid" }[b.choices.cooling]} cooling: GPUs at ${Math.round(clamp(b.values.capacity / 100) * 100)}%`,
-    power: (b) => `${{ cap85: "85% cap", standard: "Standard power", boost: "Max boost" }[b.choices.power]}: PUE ${b.values.pue.toFixed(2)}`,
+    power: (b) => `${{ cap85: "85% cap", rated: "Rated power", boost: "Max boost" }[b.choices.power]}: PUE ${b.values.pue.toFixed(2)}`,
   },
   network: {
     link: (b) => `${{ single: "Single tunnel", redundant: "Two paths", satellite: "Satellite backup" }[b.choices.link]}: online ${b.values.availability}%`,
@@ -355,18 +440,18 @@ const LABELS = {
     garage: (b) => ({ wifi: "Garage Wi-Fi: breaks FIA 5.2", umbilical: "Wired umbilical: legal and steady", edge: "Edge cache: −20 ms in garage" })[b.choices.garage],
   },
   oem: {
-    vendor: (b) => `${{ incumbent: "Last-gen kit", tier1: "Dell/HPE/Lenovo", dgx: "NVIDIA DGX" }[b.choices.vendor]}: ${b.values.perf.toFixed(1)}× today's performance`,
+    vendor: (b) => `${{ lastgen: "Last-gen kit", tier1: "Dell/HPE/Lenovo", dgx: "NVIDIA DGX" }[b.choices.vendor]}: ${b.values.perf.toFixed(1)}× the old servers' performance`,
     payment: (b) => (b.payment === "buy" ? `Buy outright: ${money(b.caps.find((c) => c.id === "capex").used)} CapEx now` : `${b.payment === "aas" ? "As-a-service" : "Lease"}: ${money(b.caps.find((c) => c.id === "opex").used)} a year`),
     support: (b) => ({ basic: "Basic support: 72 h fixes", nbd: "Next-day support: 24 h fixes", "4h": "4-hour support: 4 h fixes" })[b.choices.support],
   },
 }
 
-/** Three labels, one per dial, each with the seconds that dial found against the standard setting. */
+/** A finished board's three labels, one per dial, each with the seconds that dial found against the standard setting. */
 export function sceneLabels(board) {
   return C.decisionsFor(board.station).map((d) => {
     const base = LABELS[board.station][d.id](board)
     let delta = 0
-    if (board.choices[d.id] !== d.today) delta = board.seconds - boardFor(board.station, { ...board.choices, [d.id]: d.today }, board.budget).seconds
+    if (board.choices[d.id] !== d.today) delta = board.seconds - boardFor(board.station, { ...board.choices, [d.id]: d.today }, board.budget, board.cut).seconds
     const tag = Math.abs(delta) >= 0.01 ? ` (${delta > 0 ? "+" : "−"}${Math.abs(delta).toFixed(2)} s)` : ""
     return { dial: d.id, text: `${base}${tag}`, gain: delta }
   })
@@ -375,10 +460,10 @@ export function sceneLabels(board) {
 /* ------------------------------------------------------------ the scene component */
 
 /**
- * The scenario visual for one table. `still` scenes are thumbnails (no animation);
- * update(board, { chosen }) redraws the scene, the labels, the headline seconds and the outcome line.
- * `chosen` lists the dials the team has locked (omit it for a finished board): until all three are
- * locked the scene shows no label or name for an open dial and gives no verdict.
+ * The scenario visual for one table. `still` scenes are thumbnails (no animation).
+ * update(board) draws a finished board: the scene, the labels, the seconds found and the outcome.
+ * update(null, { look }) draws a table that is still being chosen from its outlook alone: what the
+ * locked dials decide, the range still possible, how many are locked, and no verdict.
  */
 export function createScene(stationId, { still = false, thumb = false } = {}) {
   const station = C.byId(C.STATIONS, stationId)
@@ -395,20 +480,31 @@ export function createScene(stationId, { still = false, thumb = false } = {}) {
       el("div", { class: "scene-outcome", "aria-live": "polite" }, secNum, secCap)),
     el("div", { class: "scene-stage" }, svgNode),
     labels)
-  const update = (board, { chosen = null } = {}) => {
-    const locked = chosen || dials.map((d) => d.id)
-    const deciding = locked.length < dials.length
+  const choosing = (look) => {
+    const locked = Object.keys(look.locked)
     const has = (dial) => locked.includes(dial)
-    draw(board, has)
-    /* While choosing, only a rule a locked dial breaks is called out: the standard setup's own breaches wait for the verdict. */
-    const flagged = !board.allowed && (!deciding || board.breaches.some((b) => b.kind === "fia" && has(b.dial)))
+    draw({ station: stationId, choices: look.locked }, has, look)
+    /* Only what the locked choices have already settled is called out: a rule or a cap that every remaining combination breaks. */
+    const blown = look.caps.some((c) => c.state === "over" && c.unit === "$")
+    const flagged = look.fia.length > 0 || look.caps.some((c) => c.state === "over")
     node.classList.toggle("not-allowed", flagged)
-    node.classList.toggle("in-zone", board.inZone && !deciding)
+    node.classList.remove("in-zone")
+    node.dataset.seconds = ""
+    secNum.textContent = blown ? "Over budget" : flagged ? "Not allowed" : `${locked.length} of ${dials.length}`
+    secCap.textContent = flagged ? "as it stands" : "choices locked"
+    if (!thumb) labels.replaceChildren(...dials.filter((d) => has(d.id)).map((d) => el("span", { class: "scene-label", "data-dial": d.id }, `${d.name}: ${opt({ choices: look.locked }, d.id).name}`)))
+    line.textContent = locked.length ? `Locked ${locked.length} of ${dials.length}: ${dials.length - locked.length} to go.` : "Three choices to make."
+  }
+  const update = (board, { look = null } = {}) => {
+    if (look) return choosing(look)
+    draw(board, () => true, null)
+    node.classList.toggle("not-allowed", !board.allowed)
+    node.classList.toggle("in-zone", board.inZone)
     node.dataset.seconds = board.seconds.toFixed(2)
-    secNum.textContent = flagged ? "Not allowed" : `${board.seconds.toFixed(2)} s`
-    secCap.textContent = flagged ? "0.00 s counts" : deciding ? "found per lap so far" : "found per lap"
-    if (!thumb) labels.replaceChildren(...sceneLabels(board).filter((l) => has(l.dial)).map((l) => el("span", { class: `scene-label${l.gain > 0 ? " up" : l.gain < 0 ? " down" : ""}`, "data-dial": l.dial }, l.text)))
-    line.textContent = !deciding ? board.outcome : locked.length ? `Locked ${locked.length} of ${dials.length}: ${dials.length - locked.length} to go.` : "Three choices to make."
+    secNum.textContent = board.allowed ? `${board.seconds.toFixed(2)} s` : board.overBudget ? "Budget blown" : "Not allowed"
+    secCap.textContent = board.allowed ? "found per lap" : board.overBudget ? "a time penalty" : "0.00 s counts"
+    if (!thumb) labels.replaceChildren(...sceneLabels(board).map((l) => el("span", { class: `scene-label${l.gain > 0 ? " up" : l.gain < 0 ? " down" : ""}`, "data-dial": l.dial }, l.text)))
+    line.textContent = board.outcome
   }
   return { el: node, update }
 }
