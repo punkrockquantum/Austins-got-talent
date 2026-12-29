@@ -25,22 +25,19 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
   and so does the small pill in the corner of every page: `Linked to the main host` (every table and
   the big screen see what is done here) or `Not linked: results stay on this computer`.
 - **Teams** play in the page that opened (`http://localhost:8080/`): tap your table, add your team,
-  then **read the brief, talk to your Solutions Architect, choose, confirm**. Every choice asks
-  "Are you sure?" before it locks. If the pill says `Main host not reachable`, carry on: this computer keeps
-  everything and sends it by itself when the link is back.
+  then **read the brief, talk to your Solutions Architect, choose, confirm** ("Are you sure?" comes
+  before every lock). If the pill says `Main host not reachable`, carry on: it catches up by itself.
 - **The race:** one of each team drives, with the arrow keys on a laptop or two thumbs on a phone.
 - **The host and the big screen:** **Host controls** and **Projector** are links at the bottom of
   that first page. On linked computers the event is run from the main host, and the page links to
   the main host's as well. Host controls asks for [the host PIN](#the-host-pin).
-- **One version everywhere.** Every computer and the main host must run the same version of the
-  game: before an event, download the ZIP again on each computer (and redeploy the main host). This
-  version renamed two settings and added the team budget rule; a game saved by the previous version
-  still loads, and is scored by the new rule.
+- **One version everywhere:** before an event, download the ZIP again on every computer and
+  redeploy the main host. This version renamed two settings and added the team budget rule; a game
+  saved by the previous one still loads and is scored by the new rule.
 - **To stop**, close the window. The game is saved: starting again carries on where it was.
-- **Linking, for the organiser:** once the main host's address exists, put it on one line in
-  `main-host.txt` in the Podium folder (do it on GitHub and every download is linked with nothing to
-  set up), or type it on each computer under **Host controls → Main host**
-  ([more](#linked-games-several-computers-one-event)).
+- **Linking, for the organiser:** put the main host's address on one line in `main-host.txt` in the
+  Podium folder (on GitHub, so that every download is linked), or type it on each computer under
+  **Host controls → Main host** ([more](#linked-games-several-computers-one-event)).
 
 **If it does not start**
 
@@ -50,8 +47,6 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
   inside the ZIP. Unzip first (step 1) and run it from the `Podium-main` folder.
 
 Everything below is reference: how the game works, the screens, the rules and the code.
-
----
 
 ## What Podium is
 
@@ -113,10 +108,16 @@ the real regulations.
   1. **The brief comes first.** The first time a team opens a table it sees that table's brief (the
      problem, the rules, the caps as they stand for that team, and the figures of every setting),
      with one button, **Go to the choices**. There is no timer on it, and **Read the brief** on the
-     mission card opens it again at any time, in a drawer over the page.
+     mission card opens it again at any time, in a drawer over the page. The brief-first step is
+     kept by the device, not by the server: each iPad remembers, per game, which team has been
+     shown which table's brief, so a team that moves to another iPad at the same table sees the
+     brief again there, and the server and linked computers need to know nothing about it. What
+     the server does enforce is unchanged: one choice per dial, final once locked.
   2. **The mission card:** the problem, the targets ("Latency 120 ms or less · Up 99.9% or more ·
      FIA pass"), the caps (CapEx, yearly OpEx, and the power limit where there is one), the FIA
-     rules in small print, and the budget rule in one sentence.
+     rules in small print, and the budget rule in one sentence. A table whose caps were reduced by
+     an overspend elsewhere says so here, in its brief and on its cap bar ("Budget reduced by
+     $500k of CapEx after the overspend at OEMs.").
   3. **The scene, the gauges and the cap bars**, then **three dials with three settings each**.
      Every setting shows its name, one plain sentence and its figures. **Nothing is selected when
      the table opens, and nothing on the screen says or hints which settings the customer has
@@ -124,8 +125,8 @@ the real regulations.
      either. Until the third lock the board shows only what the locked choices decide: for each
      target and cap, the **band that is still possible**, narrowing with every lock.
   4. **"Are you sure?"** Tapping a setting locks nothing: it opens a confirmation that names the
-     decision and the setting, says that it locks and cannot be changed, and offers **Back to the
-     brief** (which opens the brief at that decision) or **Lock it in**. Closing it any other way
+     decision and the setting, says that it locks and cannot be changed, and offers
+     **Back to the brief** (which opens the brief at that decision) or **Lock it in**. Closing it any other way
      locks nothing. The counter reads **Locked 1 of 3**.
   5. **The verdict**, the instant the third choice locks, on the same screen: the seconds found per
      lap in very large type with the FIT ring and a one-word status (*In the zone*, *Close*, *Off

@@ -816,6 +816,7 @@ test("the race: enter from the hub → take the wheel on a phone → practise �
     await projector.click("#learnedChip")
     await projector.waitFor(`document.querySelectorAll("#learned .learned-card").length === 4`, 8000, "What we learned")
     assert.ok((await text(projector, '#learned [data-station="dc"]')).includes("1 of 2 teams finished in the zone"))
+    assert.match(await text(projector, "#learnedBudget"), /^One budget per team: \d of 3 teams stayed inside every budget/, "with how many teams stayed inside every budget")
 
     for (const [name, page] of [["hub", hub], ["driver's phone", phone], ["projector", projector], ["host controls", host]]) {
       assert.equal(await page.evaluate(`(document.documentElement.outerHTML + location.href).includes(${JSON.stringify(pin)})`), false, `the PIN is nowhere on the ${name}`)

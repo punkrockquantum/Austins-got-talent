@@ -123,6 +123,7 @@ function ruleChip(r) {
   }
 }
 const CAP_NAME = { capex: "CapEx vs this table's cap", opex: "Yearly OpEx vs this table's cap" }
+const CAP_REDUCED = { capex: "CapEx vs this table's reduced cap", opex: "Yearly OpEx vs this table's reduced cap" }
 
 /**
  * One cap: the band of spend still possible against the cap line. A cap that an overspend at
@@ -131,11 +132,12 @@ const CAP_NAME = { capex: "CapEx vs this table's cap", opex: "Yearly OpEx vs thi
 function capBar(c) {
   const band = el("i", { class: "capbar-fill" })
   const line = el("b", { class: "capbar-line", title: "Cap" })
-  const cut = el("s", { class: "capbar-cut" })
+  const cut = el("s", { class: "capbar-cut", title: "Taken off this cap after an overspend at another table" })
   const text = el("b", {})
   const consequence = el("p", { class: "capbar-consequence" })
+  const name = el("span", {}, CAP_NAME[c.id] || c.name)
   const node = el("div", { class: "capbar", "data-cap": c.id },
-    el("div", { class: "capbar-label" }, el("span", {}, CAP_NAME[c.id] || c.name), text),
+    el("div", { class: "capbar-label" }, name, text),
     el("div", { class: "capbar-track" }, band, cut, line),
     consequence)
   const pct = (v) => `${(clamp(v) * 100).toFixed(1)}%`
@@ -149,6 +151,7 @@ function capBar(c) {
       node.classList.toggle("over", x.state === "over")
       node.classList.toggle("inside", x.state === "inside")
       node.classList.toggle("reduced", x.cut > 0)
+      name.textContent = (x.cut > 0 && CAP_REDUCED[x.id]) || CAP_NAME[x.id] || x.name
       band.style.left = pct(x.min / scale)
       band.style.width = pct(Math.max(x.max - x.min, scale * 0.012) / scale)
       /* A power cap that depends on a choice still open has no single line yet. */

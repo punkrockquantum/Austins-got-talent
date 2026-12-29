@@ -253,7 +253,7 @@ function upgradeDialog(team, stationId, by) {
 
 /** Why a finished table is not in the zone, in a few words: the breach, or the targets it missed. */
 function whyNot(t) {
-  if (t.blown) return `${WORDS.budgetBlown}: ${t.board.breaches.filter((b) => b.kind === "cap" && b.id !== "power").map((b) => `${b.title.toLowerCase()} by ${money(b.over)}`).join(" and ")} · ${t.blown.penalty.toFixed(2)} s time penalty${Object.keys(t.blown.clawed).length ? ` · ${cutList(t.blown.clawed)} taken from its other tables` : ""}`
+  if (t.blown) return `${WORDS.budgetBlown}: ${t.board.breaches.filter((b) => b.kind === "cap" && b.id !== "power").map((b) => `${b.title.charAt(0).toLowerCase()}${b.title.slice(1)} by ${money(b.over)}`).join(" and ")} · ${t.blown.penalty.toFixed(2)} s time penalty${Object.keys(t.blown.clawed).length ? ` · ${cutList(t.blown.clawed)} taken from its other tables` : ""}`
   if (!t.board.allowed) return t.board.breaches.map((b) => (b.kind === "fia" ? `Breaks FIA ${b.rule}` : b.title)).join(" · ")
   return t.board.targets.filter((x) => !x.ok).map((x) => `${x.name}: ${x.display} (target ${x.zone})`).join(" · ")
 }

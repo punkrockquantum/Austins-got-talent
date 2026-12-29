@@ -12,12 +12,17 @@ const list = (items) => el("ul", {}, items.map((text) => el("li", {}, text)))
 const section = (title, ...body) => el("section", { class: "brief-section" }, el("h3", {}, title), ...body)
 const money = (v) => (v >= 1e6 ? millions(v) : `$${Math.round(v / 1e3)}k`)
 
-/** "This table's caps: $600k of CapEx and $700k of yearly OpEx." with what an overspend elsewhere took off them, if anything. */
+const amounts = (x) => [x.capex > 0 ? `${money(x.capex)} of CapEx` : "", x.opex > 0 ? `${money(x.opex)} of yearly OpEx` : ""].filter(Boolean).join(" and ")
+const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] || "")
+/** "Budget reduced by $300k of CapEx after the overspend at OEMs." for a table whose caps were cut, or "". */
+export const cutWords = (cut) => (cut && (cut.capex > 0 || cut.opex > 0) ? `Budget reduced by ${amounts(cut)} after the overspend at ${listOf((cut.from || []).map((f) => C.byId(C.STATIONS, f.station).name))}.` : "")
+
+/** "This table's caps: $600k of CapEx and $700k of yearly OpEx." as they stand for the team, saying so when an overspend elsewhere has reduced them. */
 export function capsLine(stationId, budgetId = C.DEFAULT_BUDGET, cut = null) {
   const station = C.byId(C.STATIONS, stationId)
   const mult = C.budgetFor(budgetId).mult
   const left = (id) => Math.max(0, station.caps[id] * mult - (cut?.[id] || 0))
-  return `This table's caps: ${money(left("capex"))} of CapEx and ${money(left("opex"))} of yearly OpEx.`
+  return `This table's caps: ${money(left("capex"))} of CapEx and ${money(left("opex"))} of yearly OpEx.${cutWords(cut) ? ` ${cutWords(cut)}` : ""}`
 }
 
 /**

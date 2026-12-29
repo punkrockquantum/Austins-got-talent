@@ -9,7 +9,7 @@
 import * as C from "/js/catalog.js"
 import { createBoard, miniFit, verdictWord, fitTone } from "/js/board.js"
 import { sceneThumb } from "/js/scene.js"
-import { briefView } from "/js/briefview.js"
+import { briefView, cutWords } from "/js/briefview.js"
 import { BUDGET_RULE } from "/js/briefs.js"
 import { lockedDials, tableResult, standings, betterSetup, boardFor, secondsText, millions } from "/js/model.js"
 import { phaseOf, phaseInfo, phaseRemainingMs } from "/js/session.js"
@@ -161,8 +161,6 @@ function start() {
   /** "$300k of CapEx and $20k of yearly OpEx": the amounts of a cut or an overspend, leaving out a zero. */
   const amounts = (x) => [x.capex > 0 ? `${money(x.capex)} of CapEx` : "", x.opex > 0 ? `${money(x.opex)} of yearly OpEx` : ""].filter(Boolean).join(" and ")
   const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] || "")
-  /** "Budget reduced by $300k of CapEx after the overspend at OEMs." for a table whose caps were cut, or "". */
-  const cutWords = (cut) => (cut && (cut.capex > 0 || cut.opex > 0) ? `Budget reduced by ${amounts(cut)} after the overspend at ${listOf(cut.from.map((f) => stationName(f.station)))}.` : "")
 
   /** Why dials are closed right now, or null. Play is open, timed or not, until time is up, the race starts, or this team enters it. */
   function phaseReason() {
