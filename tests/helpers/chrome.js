@@ -36,14 +36,14 @@ const ANSWER_MS = 20_000 * PATIENCE
 /** How long Chrome is given to quit when asked, and to die when killed. */
 const QUIT_MS = 5000 * PATIENCE
 
-/** Start headless Chrome and connect to its browser target. */
-export async function launchChrome({ width = 1024, height = 768 } = {}) {
+/** Start headless Chrome and connect to its browser target. `flags` are extra command-line switches (`gpu: true` leaves out --disable-gpu, for a page that draws with WebGL). */
+export async function launchChrome({ width = 1024, height = 768, flags = [], gpu = false } = {}) {
   const binary = findChrome()
   if (!binary) throw new Error("Chrome not found")
   const profile = mkdtempSync(join(tmpdir(), "podium-chrome-"))
   const proc = spawn(binary, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
-    "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars", "--mute-audio", `--window-size=${width},${height}`, "about:blank",
+    ...(gpu ? [] : ["--disable-gpu"]), "--disable-dev-shm-usage", "--hide-scrollbars", "--mute-audio", `--window-size=${width},${height}`, ...flags, "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] })
   let stderr = ""
   proc.stderr.on("data", (chunk) => { stderr += chunk })
@@ -147,6 +147,9 @@ export async function launchChrome({ width = 1024, height = 768 } = {}) {
       errors,
       evaluate,
       waitFor,
+      /** A DevTools command for this page (CPU throttling, the heap profiler), and a listener for its events. */
+      send: (method, params = {}) => send(method, params, sessionId),
+      on: (method, fn) => on(sessionId, method, fn),
       /**
        * Have the page itself note something the first time `condition` holds, so that a moment
        * that passes (five start lights, a three-second crash) is not missed by a test that was

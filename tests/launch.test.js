@@ -159,7 +159,7 @@ for (const shell of ["bash", "sh"]) test(`start.command, run for real with ${she
   const dir = await mkdtemp(join(tmpdir(), "podium launch "))
   const folder = join(dir, "Podium main (copy)")
   mkdirSync(folder)
-  for (const name of ["start.command", "server.mjs", "link.mjs", "package.json", "public", "main-host.txt"]) if (existsSync(join(root, name))) cpSync(join(root, name), join(folder, name), { recursive: true })
+  for (const name of ["start.command", "server.mjs", "server", "link.mjs", "package.json", "public", "main-host.txt"]) if (existsSync(join(root, name))) cpSync(join(root, name), join(folder, name), { recursive: true })
   const log = join(dir, "opened.txt")
   const port = await freePort()
   const env = { ...process.env, PATH: [fakeOpeners(dir, log), dirname(process.execPath), process.env.PATH].join(delimiter), PORT: String(port), DATA_DIR: join(dir, "data"), MAIN_HOST: "" }

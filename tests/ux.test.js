@@ -6,6 +6,7 @@ import { boardFor, allBoards } from "../public/js/model.js"
 import { sceneLabels } from "../public/js/scene.js"
 import * as C from "../public/js/catalog.js"
 import { DEFAULT_PINS } from "../server.mjs"
+import { SERVER_FILES, serverSource } from "./helpers/sources.js"
 import { COMPUTER_CARS } from "../public/js/raceday.js"
 
 const root = new URL("../", import.meta.url)
@@ -13,7 +14,7 @@ const read = (path) => readFileSync(new URL(path, root), "utf8")
 const publicFiles = () => [
   ...readdirSync(new URL("public/js/", root)).map((f) => `public/js/${f}`),
   ...readdirSync(new URL("public/", root)).filter((f) => f.endsWith(".html")).map((f) => `public/${f}`),
-  "public/css/app.css", "server.mjs", "README.md",
+  "public/css/app.css", ...SERVER_FILES, "README.md",
 ]
 
 /** Every file below a folder, as paths from the repo root. */
@@ -76,7 +77,7 @@ test("the host PIN is hidden from every view: in no file under public/, once in 
     assert.ok(!/type = "text"|reveal|Show PIN|showPin/i.test(text), `${file} can reveal the PIN`)
     assert.ok(!/[?&]pin=|searchParams\.(get|set)\("pin"/i.test(text), `${file} puts the PIN in a URL`)
   }
-  const server = read("server.mjs")
+  const server = serverSource()
   assert.ok(!/console\.\w+\([^)]*\b(pin|PINS|password)\b/.test(server), "the server never logs a PIN")
 })
 
@@ -125,10 +126,10 @@ test("the driver's page: arrow keys and thumb pads, no scrolling or zooming, the
   for (const type of ["touchmove", "gesturestart", "contextmenu", "selectstart"]) assert.ok(drive.includes(`"${type}"`), `${type} is stopped while driving`)
   assert.match(drive, /matchMedia\("\(prefers-reduced-motion: reduce\)"\)/, "camera shake, the spin and the flash respect reduced motion")
   assert.ok(!/AudioContext|new Audio\(|\.play\(\)/.test(drive + read("public/js/raceview.js")), "no sound: nothing can surprise the room")
-  assert.ok(!/WebSocket|EventSource/.test(drive + read("public/js/raceview.js") + read("server.mjs")), "plain HTTP requests only")
+  assert.ok(!/WebSocket|EventSource/.test(drive + read("public/js/raceview.js") + serverSource()), "plain HTTP requests only")
   assert.ok(!/Math\.random/.test(read("public/js/physics.js") + read("public/js/car.js") + read("public/js/raceday.js") + read("public/js/track.js")), "nothing in the race is random")
-  const server = read("server.mjs")
-  assert.match(server, /import \{ buildGrid, timelineFor, carAt, reportProblem, raceOver, classify, [A-Z_, ]+\} from "\.\/public\/js\/raceday\.js"/, "the server judges the race with the same modules")
+  const server = read("server/race.mjs")
+  assert.match(server, /import \{ buildGrid, timelineFor, carAt, reportProblem, raceOver, classify, [A-Z_, ]+\} from "\.\.\/public\/js\/raceday\.js"/, "the server judges the race with the same modules")
 
   /* One drawing of the car, in code, for every screen: no image files, no real team. */
   const car = read("public/js/f1car.js")
@@ -182,7 +183,7 @@ test("the landing page puts the four tables first with four short how-to lines; 
     "Add your team", "No timer", "Start timer", "Reset timer", "the host PIN", "Restart the experience", "/api/teams", "/api/architect/upgrade", "/api/host/timer", "/api/host/team", "/api/host/budget", "PORT=8181"]) assert.ok(readme.includes(w), `README lacks "${w}"`)
   assert.ok(!/\/api\/host\/setup|\/api\/host\/phase|setup wizard|Start the brief|briefDone|Demo mode|8090/i.test(readme), "the README no longer describes host setup, host-run phases, demo mode or the old spare port")
   for (const file of filesUnder("public/")) assert.ok(!/\/api\/host\/(setup|phase)\b/.test(read(file)), `${file} still calls a removed host route`)
-  for (const file of ["server.mjs", "start.command", "README.md", "HOSTING.md"]) assert.ok(!/\b8090\b/.test(read(file)), `${file} still suggests port 8090`)
+  for (const file of [...SERVER_FILES, "start.command", "README.md", "HOSTING.md"]) assert.ok(!/\b8090\b/.test(read(file)), `${file} still suggests port 8090`)
   /* The instructions describe the new flow for every role. */
   const ui = read("public/js/ui.js")
   for (const w of ["mission card", "Read the brief first", "Are you sure?", "Back to the brief", "Lock it in", "One budget for your whole team", "Next table", "upgrade worth 1–2%", "Add upgrade", "progress grid", "ticker", "What we learned",

@@ -20,6 +20,7 @@ import { boardFor, teamSeconds, tableResult, budgetLedger, standings } from "../
 import { UPGRADES, MAX_TEAMS } from "../public/js/catalog.js"
 import { phaseOf } from "../public/js/session.js"
 import { pick } from "./routes.js"
+import { serverSource } from "./helpers/sources.js"
 
 const root = new URL("../", import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), "utf8")
@@ -1110,9 +1111,9 @@ test("the link loop cannot start on a cloud host: it lives in link.mjs, which on
     const source = read(`cloud/${file}`)
     assert.ok(!/link\.mjs|startLink|MAIN_HOST|main-host|mainHost/.test(source), `cloud/${file} knows nothing of linking`)
   }
-  const server = read("server.mjs")
+  const server = serverSource()
   assert.ok(!/setInterval|setTimeout/.test(server), "the game server has no timers")
-  const entry = server.slice(server.indexOf("if (isDirectRun()) {"))
+  const entry = read("server/launch.mjs")
   assert.match(entry, /import\(pathToFileURL\(join\(ROOT, "link\.mjs"\)\)\.href\)/, "loaded by address, only when the server is run directly: a bundler for a cloud host never sees it")
   assert.ok(!/import .* from "\.\/link\.mjs"/.test(server))
   /* The only outgoing request in the server itself is the launcher's "is Podium already running here?" check, inside the same block. */

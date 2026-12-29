@@ -14,6 +14,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createApp, fileStore, blankState, DEFAULT_PINS } from "../server.mjs"
+import { serverSource } from "./helpers/sources.js"
 import { nodeRequest, respond } from "../cloud/adapter.mjs"
 import { durableStore, STATE_KEY } from "../cloud/store.mjs"
 import { createCloudGame, gameEnv } from "../cloud/game.mjs"
@@ -406,7 +407,7 @@ test("the Worker's configuration: one Worker called podium, static assets from p
     assert.ok(!/setInterval|setAlarm|\balarm\s*\(|WebSocket/.test(source), `cloud/${file} has no background loop, alarm or WebSocket`)
     assert.ok(!/NODE_TLS_REJECT_UNAUTHORIZED|--insecure|rejectUnauthorized/.test(source), `cloud/${file} never turns certificate checks off`)
   }
-  assert.ok(!/setInterval|setTimeout/.test(read("server.mjs")), "the game server has no timers: it moves when a request arrives")
+  assert.ok(!/setInterval|setTimeout/.test(serverSource()), "the game server has no timers: it moves when a request arrives")
 
   /* Only what a browser needs is under public/, so only that is uploaded. */
   const uploaded = readdirSync(new URL("public/", root), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name)
