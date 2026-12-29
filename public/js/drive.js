@@ -128,7 +128,7 @@ const picture = createPicture({
     setText(nodes.viewSwitch, p.choice === "2d" ? "3D view" : "2D view")
     nodes.viewSwitch.title = p.why
     const menu = document.getElementById("pictureChoice")
-    if (menu && menu.value !== p.choice) menu.value = p.choice
+    if (menu && p.available && menu.value !== p.choice) menu.value = p.choice
   },
 })
 let lastThree = "auto"

@@ -62,8 +62,8 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 0))
  */
 export function createPicture({ view, host, calm = false, touch = () => false, changed = () => {} }) {
   const picture = { view, state: "flat", level: "2d", why: "", choice: savedChoice(), renderer: null, available: hasWebgl2() }
-  /* The element knows its picture: that is how the tests (and anyone at the browser's console) reach it. */
-  host.podiumPicture = picture
+  /* A page has one picture, and says where it is: that is how the tests (and anyone at the browser's console) reach it. */
+  globalThis.podiumPicture = picture
   let quality = null
   let run = 0
   let lastDraw = 0

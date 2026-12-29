@@ -295,7 +295,9 @@ float podiumWet;`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor * (1.0 - 0.3 * groove), 0.07, podiumWet);`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-  normal = normalize(mix(normal, nonPerturbedNormal, podiumWet * 0.92));`)
+#ifdef USE_NORMALMAP_TANGENTSPACE
+  normal = normalize(mix(normal, nonPerturbedNormal, podiumWet * 0.92));
+#endif`)
       .replace("#include <opaque_fragment>", `
   if (uReflectOn > 0.0 && podiumWet > 0.01) {
     vec4 mirrored = uMirror * vec4(vWorld, 1.0);
@@ -370,10 +372,12 @@ export function buildPlace({ surfaces, world, uniforms, aniso = 4, driver = fals
   grass.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLand;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLand = (modelMatrix * vec4(position, 1.0)).xyz;")
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLand;").replace("#include <map_fragment>", `#include <map_fragment>
+#ifdef USE_MAP
   vec3 wide = texture2D(map, vLand.xz / 83.0 + 0.37).rgb;
   vec3 wider = texture2D(map, vLand.zx / 311.0 + 0.11).rgb;
   float drift = 0.5 + 0.5 * sin(vLand.x * 0.013 + sin(vLand.z * 0.017) * 2.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, wide, 0.45) * (0.55 + wider.g * 1.6) * mix(vec3(1.12, 1.0, 0.8), vec3(0.8, 0.98, 0.7), drift);`)
+  diffuseColor.rgb = mix(diffuseColor.rgb, wide, 0.45) * (0.55 + wider.g * 1.6) * mix(vec3(1.12, 1.0, 0.8), vec3(0.8, 0.98, 0.7), drift);
+#endif`)
   }
   grass.customProgramCacheKey = () => "podium-grass"
   for (const side of [1, -1]) {

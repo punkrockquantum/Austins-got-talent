@@ -80,7 +80,9 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
   plainSky.layers.enable(1)
   root.add(plainSky)
   let environment = null
-  {
+  /** The sky, blurred into the map that lights everything. Made at the start, and again when a lost graphics context comes back (what was drawn into it went with the context). */
+  function captureSky() {
+    environment?.dispose()
     const pmrem = new THREE.PMREMGenerator(renderer)
     const skyOnly = new THREE.Scene()
     const parent = placeBuilt.sky.parent
@@ -92,6 +94,7 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
     parent.add(placeBuilt.sky)
     pmrem.dispose()
   }
+  captureSky()
   root.environment = environment.texture
   root.environmentIntensity = 0.62
 
@@ -597,6 +600,8 @@ export function create(host, { view = "projector", level = "high", scale = 1, ca
     gone = false
     lit = -1
     stats.width = 0
+    captureSky()
+    applyLevel()
     restored()
   }
   canvas.addEventListener("webglcontextlost", onLost)

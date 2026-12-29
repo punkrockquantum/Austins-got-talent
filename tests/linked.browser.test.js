@@ -138,6 +138,8 @@ test("three servers: a table finished on one linked computer shows on the main h
     await projector.goto(`${main.base}/race.html`)
     await projector.waitFor(`document.querySelector('.lane[data-team="${team.id}"] .lane-sec')?.textContent === "−0.31 s"`, 10_000, "the projector on the restarted main host")
     await table.waitFor(`document.querySelector("#linkBadge .link-text")?.textContent === "Linked to the main host: up to date"`, 45_000, "the first computer's link to come back")
+    /* Its link is back; the other computer's choice reaches it with its next look at the main host. */
+    for (const until = Date.now() + 10_000 * PATIENCE; a.app.getState().teams[0].choices.location !== "colo" && Date.now() < until;) await sleep(50)
     assert.equal(a.app.getState().teams[0].choices.location, "colo", "and the first computer has the other computer's choice")
 
     for (const page of pages) assert.deepEqual(page.errors, [], "no JavaScript errors on any page")
