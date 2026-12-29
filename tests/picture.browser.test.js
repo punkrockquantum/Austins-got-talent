@@ -321,7 +321,7 @@ test("the projector in 3D: the flyover, the cars from the broadcast's cameras wi
     await page.waitFor(`["trackside", "chase", "overview"].includes(${PICTURE.projector}.renderer?.stats.shot) && ${CAPTION} !== ""`, LONG, "a car in shot, with a caption")
     const live = await page.evaluate(`(() => { const s = ${PICTURE.projector}.renderer.stats; return { shot: s.shot, subject: s.subject, caption: ${CAPTION}, name: document.querySelector('#timingTower [data-team="' + s.subject + '"]')?.textContent || "" } })()`)
     assert.ok([...teams, ...Array.from({ length: 9 }, (_, i) => `n${i + 1}`)].includes(live.subject), `the shot is of a car in the race (${live.subject})`)
-    assert.ok(live.caption.length > 2 && live.name.includes(live.caption.replace(/\s*P\d+$/, "")), `the caption names it ("${live.caption}" for "${live.name}")`)
+    assert.ok(live.caption.length > 2 && live.name.includes(live.caption.replace(/\s*P\d+( · computer car)?$/, "")), `the caption names it ("${live.caption}" for "${live.name}")`)
     assertPicture(await probe(page, "projector"), "the race")
     assertBudget((await picture(page, "projector")).stats, "low", "the race")
     assert.equal((await shown()).rows, 12)
