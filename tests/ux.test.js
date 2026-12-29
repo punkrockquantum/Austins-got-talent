@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync, readdirSync } from "node:fs"
+import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { PHASES, phaseInfo, phaseOf, phaseRemainingMs, playOpen } from "../public/js/session.js"
 import { boardFor, allBoards } from "../public/js/model.js"
 import { sceneLabels } from "../public/js/scene.js"
@@ -87,6 +87,11 @@ test("dead modules are gone", () => {
   for (const file of js) {
     for (const [, fixed, lazy] of read(`public/js/${file}`).matchAll(/^(?:import|export)\b[^\n]*\bfrom "([^"]+)"|\bimport\("(\/js\/[^"]+)"\)/gm)) {
       const path = fixed || lazy
+      /* The one thing outside /js/ that a module may import is the vendored 3D engine. */
+      if (path.startsWith("/vendor/")) {
+        assert.ok(existsSync(new URL(`../public${path}`, import.meta.url)), `${file} imports ${path}, which does not exist`)
+        continue
+      }
       const found = path.startsWith("/js/") ? path.slice(4) : new URL(path, `file:///${file}`).pathname.slice(1)
       assert.ok(js.includes(found), `${file} imports ${path}, which does not exist`)
     }

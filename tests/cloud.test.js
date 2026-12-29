@@ -411,7 +411,8 @@ test("the Worker's configuration: one Worker called podium, static assets from p
 
   /* Only what a browser needs is under public/, so only that is uploaded. */
   const uploaded = readdirSync(new URL("public/", root), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name)
-  for (const name of uploaded) assert.match(name, /\.(html|js|css)$|^_headers$/, `public/ holds ${name}`)
+  for (const name of uploaded) assert.match(name, /\.(html|js|css)$|^_headers$|^LICENSE$|^README\.md$/, `public/ holds ${name}`)
+  assert.deepEqual(readdirSync(new URL("public/vendor/three/", root)).sort(), ["LICENSE", "README.md", "three.core.min.js", "three.module.min.js"], "the one thing that is not the game's own: the vendored 3D engine, with its licence and where it came from")
   assert.match(read("public/_headers"), /X-Content-Type-Options: nosniff[\s\S]*Referrer-Policy: no-referrer/)
 })
 
