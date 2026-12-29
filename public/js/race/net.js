@@ -69,11 +69,12 @@ export function raceFeed({ onSeatLost = () => {}, onDone = () => {} } = {}) {
     fromState(sample) {
       offset = sync(sample)
     },
-    /** A new race: nothing reported yet, nobody refused. */
+    /** A new race, or the same one on a clock that has been moved: nothing reported yet, nobody refused, and the next frame asks at once, so the officials hear where this car now is before anyone reads it off the screen. */
     restart() {
       feed.refused = 0
       feed.snap = null
       reported = -Infinity
+      lastSend = 0
     },
     /**
      * Once a frame. `driving` is true for the browser that holds a seat in this race (it asks a
