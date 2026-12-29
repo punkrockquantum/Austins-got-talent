@@ -943,6 +943,8 @@ export function createApp({ dataDir = join(ROOT, "data"), env = process.env, sto
         return this.failed(out, "wrong", "notpodium")
       }
       const sync = state.sync
+      /* What this computer had scored each finished table at, to say so if the main host's figures change it. */
+      const scored = new Map(state.teams.flatMap((t) => Object.entries(t.finished).map(([station, f]) => [`${t.id}|${station}`, f.seconds])))
       /* The same game: the one this computer was in step with, or a computer that held that game and is now the main host. */
       const same = sync.game === null || main.id === sync.game || (typeof main.link?.game === "string" && main.link.game === sync.game)
       let queue = sync.queue
@@ -980,6 +982,15 @@ export function createApp({ dataDir = join(ROOT, "data"), env = process.env, sto
         if (queue.slice(0, results.length).every((op, i) => op === out.ops[i])) queue = queue.slice(results.length)
       }
       state.sync.queue = queue.filter(replay)
+      /* A table finished here against caps that an overspend on another computer had already reduced: the main host's figures stand, and the screen says why the result changed. */
+      for (const t of state.teams) {
+        for (const [station, f] of Object.entries(t.finished)) {
+          const before = scored.get(`${t.id}|${station}`)
+          if (before === undefined || before === f.seconds) continue
+          const from = resultOf(t, station).cut.from
+          if (from.length) addNote(t.id, t.name, `${stationOf(station).name} was scored again with the main host's figures: ${t.name}'s caps there had been reduced after the overspend at ${from.map((x) => stationOf(x.station).name).join(" and ")}. It now counts ${secondsText(f.seconds)} per lap.`)
+        }
+      }
       wire = { ...wire, status: "ok", detail: "", version: main.version, later: out.ops ? oneLine(answer.later, 200) : wire.later }
       bump()
       return true

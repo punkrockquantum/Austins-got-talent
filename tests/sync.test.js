@@ -16,7 +16,7 @@ import { respond } from "../cloud/adapter.mjs"
 import { createCloudGame } from "../cloud/game.mjs"
 import { STATE_KEY } from "../cloud/store.mjs"
 import { linkWords, hostLabel } from "../public/js/linkwords.js"
-import { boardFor, teamSeconds } from "../public/js/model.js"
+import { boardFor, teamSeconds, tableResult, budgetLedger, standings } from "../public/js/model.js"
 import { UPGRADES, MAX_TEAMS } from "../public/js/catalog.js"
 import { phaseOf } from "../public/js/session.js"
 import { pick } from "./routes.js"
@@ -1182,4 +1182,104 @@ test("standalone is unchanged: a game that is not linked asks nobody anything, k
   assert.deepEqual(migrateState({ teams: [] }).sync, { host: "", via: "", game: null, full: true, queue: [], moved: {}, notes: [], refs: {}, gone: [] })
   const cleaned = migrateState({ teams: [], sync: { host: "javascript:alert(1)", via: 7, game: { $gt: "" }, full: "yes", queue: [{ op: "team", ref: "x1234567", name: "Kept" }, { op: "drop table" }, null, { op: "lock", team: "x1234567", station: "dc", key: "cooling", value: "liquid", pin: "secret" }], moved: { x1234567: "t1", "bad key": "t2", t3: "../x" }, notes: [{ at: 5, team: "t1", name: "N", text: "kept" }, { text: 7 }, "junk"], refs: [], gone: ["t4", "NOT AN ID", 9], pins: { host: "x" } } }).sync
   assert.deepEqual(cleaned, { host: "", via: "", game: null, full: true, queue: [{ op: "team", ref: "x1234567", name: "Kept" }, { op: "lock", team: "x1234567", station: "dc", key: "cooling", value: "liquid", at: 0 }], moved: { x1234567: "t1" }, notes: [{ at: 5, team: "t1", name: "N", text: "kept" }], refs: {}, gone: ["t4"] })
+})
+
+/* ------------------------------------------------------------ one budget per team, across linked computers */
+
+test("one budget across linked computers: a laptop that was away adopts the main host's reduced caps, and a table it finished against the old caps is judged by the main host's figures, which its screen then shows and explains", async () => {
+  const net = room()
+  const main = await mainHost(net)
+  const a = await laptop(net, { address: "10.0.0.11" })
+  const b = await laptop(net, { address: "10.0.0.12" })
+  await settle(a, b)
+  const team = (await ask(a.app, "/api/teams", { name: "Two Tables" })).json.team
+  await settle(a, b)
+
+  /* At the OEMs table's laptop the team blows the budget; that laptop is online. The Connectivity laptop hears nothing yet. */
+  const blown = await lockTable(b.app, team.id, "oem", OVER_CAP)
+  assert.deepEqual([blown.json.finished.seconds, blown.json.finished.penalty], [-0.35, 0.35])
+  await b.sync()
+  assert.equal(teamNamed(main.app.getState(), "Two Tables").finished.oem.seconds, -0.35)
+  const awayState = await stateOf(a.app)
+  assert.deepEqual(tableResult(teamNamed(awayState, "Two Tables"), "network", "standard", awayState.settings.stations).cut.capex, 0, "the laptop that is away still shows the full caps")
+
+  /* There the team locks an answer that is in the zone on the full caps, but over the cap as the main host has it ($600k less $300k). */
+  const offline = { link: "satellite", path: "crossconnect", garage: "umbilical" }
+  const here = await lockTable(a.app, team.id, "network", offline)
+  assert.deepEqual([here.status, here.json.finished.status, here.json.finished.seconds], [200, "zone", 0.28], "played offline, it is judged on what this laptop knew")
+  assert.equal(teamSeconds(teamNamed(await stateOf(a.app), "Two Tables")), 0.28)
+
+  /* Back in touch: the main host judges it on the team's caps as they really stand, and the laptop adopts that result. */
+  await settle(a, b)
+  const there = teamNamed(main.app.getState(), "Two Tables")
+  assert.deepEqual([there.finished.network.status, there.finished.network.seconds, there.finished.network.penalty], ["over", -0.27, 0.27], "over the reduced CapEx cap by $100k, with no room left at the two other tables: a blown budget on the main host, 0.17 + 0.10")
+  assert.ok(there.finished.oem.at < there.finished.network.at, "in the order the main host heard them")
+  for (const one of [a, b]) {
+    const s = await stateOf(one.app)
+    const t = teamNamed(s, "Two Tables")
+    assert.deepEqual([t.finished.network.status, t.finished.network.seconds, t.finished.network.penalty], ["over", -0.27, 0.27], "the laptop shows the adopted result")
+    assert.deepEqual(t.choices, there.choices)
+    assert.equal(standings(s)[0].seconds, -0.62, "and the ladder is the main host's")
+    const ledger = budgetLedger(t, "standard", s.settings.stations)
+    assert.deepEqual(ledger.order, ["oem", "network"])
+    assert.deepEqual(ledger.blown, ["oem", "network"])
+    /* The tables still to play carry the reduced caps on every computer. */
+    assert.deepEqual([ledger.cuts.dc, ledger.cuts.compute], [{ capex: 500_000, opex: 0, from: [{ station: "oem", capex: 500_000, opex: 0 }] }, { capex: 600_000, opex: 0, from: [{ station: "oem", capex: 600_000, opex: 0 }] }])
+    assert.deepEqual(ledger.cuts.dc, tableResult(there, "dc", "standard", s.settings.stations).cut)
+  }
+  /* The laptop whose result changed says why, once; the other has nothing to explain. */
+  const notes = (await stateOf(a.app)).link.notes
+  assert.deepEqual(notes.map((n) => [n.team, n.name, n.text]), [[team.id, "Two Tables", "Connectivity was scored again with the main host's figures: Two Tables's caps there had been reduced after the overspend at OEMs. It now counts −0.27 s per lap."]])
+  assert.deepEqual((await stateOf(b.app)).link.notes, [])
+  await settle(a, b)
+  assert.equal((await stateOf(a.app)).link.notes.length, 1, "it is not said again on every exchange")
+
+  /* A third laptop that was away through all of it adopts the lot on its first exchange. */
+  const c = await laptop(net, { address: "10.0.0.13" })
+  await settle(c)
+  const onC = await stateOf(c.app)
+  assert.deepEqual(teamNamed(onC, "Two Tables").finished, there.finished)
+  assert.equal(tableResult(teamNamed(onC, "Two Tables"), "compute", "standard", onC.settings.stations).cut.capex, tableResult(there, "compute", "standard", onC.settings.stations).cut.capex)
+  assert.deepEqual(onC.link.notes, [], "a result it never showed differently needs no note")
+})
+
+test("the order the tables finished in survives linking: a game played before it was linked is sent table by table as it was played, and the budget level of the main host decides the figures", async () => {
+  const net = room()
+  const main = await mainHost(net)
+  await hostDo(main.app, "/api/host/budget", { budget: "tight" })
+  /* A standalone game on a Standard budget: Datacenter & Power finished in the zone first, then OEMs over its CapEx cap by a little. */
+  const dir = await tempDir()
+  const old = createApp({ dataDir: dir, env: ENV })
+  const team = (await ask(old, "/api/teams", { name: "Played First" })).json.team
+  const dcChoices = { location: "colo", cooling: "reardoor", power: "cap85" }
+  const dcAtTight = boardFor("dc", dcChoices, "tight")
+  assert.deepEqual([(await lockTable(old, team.id, "dc", dcChoices)).json.finished.seconds, dcAtTight.seconds], [0.32, 0.3])
+  const oem = await lockTable(old, team.id, "oem", { vendor: "tier1", payment: "buy", support: "4h" })
+  assert.deepEqual([oem.json.finished.seconds, oem.json.finished.penalty], [-0.17, 0.17], "at Standard: $600k over")
+  const before = old.getState().teams[0]
+  assert.ok(before.finished.dc.at < before.finished.oem.at)
+  old.close()
+
+  const a = await laptop(net, { dir })
+  await settle(a)
+  const sent = net.calls.filter((c) => c.method === "POST").flatMap((c) => JSON.parse(c.body).ops || []).filter((op) => op.op === "lock").map((op) => op.station)
+  assert.deepEqual(sent, ["dc", "dc", "dc", "oem", "oem", "oem"], "the tables are sent in the order they were finished, not in the order of the tables")
+  const there = teamNamed(main.app.getState(), "Played First")
+  assert.ok(there.finished.dc.at < there.finished.oem.at, "so the main host finishes them in the same order")
+  const ledger = budgetLedger(there, "tight", main.app.getState().settings.stations)
+  assert.deepEqual(ledger.order, ["dc", "oem"])
+  assert.deepEqual([ledger.cuts.dc.capex, ledger.cuts.dc.opex], [0, 0], "the table finished before the overspend is not cut")
+  assert.deepEqual([there.finished.dc.status, there.finished.dc.seconds], [dcAtTight.status, dcAtTight.seconds], "it is judged on the main host's level, on full caps")
+  /* The main host's level is Tight: the same choice is further over there, and only two tables are left to take it from. */
+  const tight = ledger.tables.oem
+  assert.deepEqual(tight.over, { capex: 1_110_000, opex: 0 })
+  assert.deepEqual(Object.keys(tight.clawed).sort(), ["compute", "network"])
+  assert.equal(there.finished.oem.seconds, -tight.penalty)
+  assert.ok(tight.penalty > 0.17 && tight.penalty <= 0.4, `at Tight it costs ${tight.penalty} s`)
+  /* The laptop adopts the level, the figures and the reduced caps. */
+  const mine = await stateOf(a.app)
+  assert.equal(mine.settings.budget, "tight")
+  assert.deepEqual(teamNamed(mine, "Played First").finished, there.finished)
+  assert.deepEqual(budgetLedger(teamNamed(mine, "Played First"), mine.settings.budget, mine.settings.stations).cuts, ledger.cuts)
+  assert.equal(standings(mine)[0].seconds, standings(main.app.getState())[0].seconds)
 })

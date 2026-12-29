@@ -60,15 +60,17 @@ function seeded(seed) {
   }
 }
 /** What a team's order is worked out from: its name, whatever the capitals (the same team on every computer, before and after a linked game falls in step). */
-const teamKey = (team) => String(team?.name ?? "").normalize("NFKC").toLowerCase()
+const teamKey = (team) => String(team?.name ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim()
 
 /**
  * The settings of one dial in the order this team sees them: shuffled from the team and the dial
  * alone, so it is the same on every device and after a reload, differs from team to team, and a
  * setting's place says nothing about it. The brief lists a dial's settings in the same order.
+ * With no team (the Solutions Architect's and the host's views) it is the catalog's order.
  */
 export function optionOrder(team, decisionId) {
   const options = [...(C.decision(decisionId)?.options || [])]
+  if (!team) return options
   const random = seeded(hash32(`${teamKey(team)}|${decisionId}`))
   for (let i = options.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1))

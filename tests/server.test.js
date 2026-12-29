@@ -1184,3 +1184,98 @@ test("reset returns to an empty, open game; static files are served; traversal i
     assert.ok(!(await r.text()).includes("createApp"))
   }
 })
+
+/* ------------------------------------------------------------ one budget per team, through the server */
+
+test("blowing the budget through the server: the penalty in the finish record and on the ladder, the caps of the team's other tables reduced in the order its tables finished, the ticker, and the last table", async () => {
+  const [first, last, clean] = await newGame("First", "Last", "Clean")
+  /* First blows OEMs before anything else; Last plays three tables well and blows OEMs at the end; Clean never overspends. */
+  const blown = await lockAll(first.id, "oem", OVER_CAP)
+  assert.deepEqual([blown.status, blown.json.finished.status, blown.json.finished.seconds, blown.json.finished.penalty], [200, "over", -0.35, 0.35], "the lock is taken, the table is finished, and it costs time")
+  for (const station of ["network", "dc", "compute"]) assert.equal((await lockAll(last.id, station)).json.finished.inZone, true)
+  const end = await lockAll(last.id, "oem", OVER_CAP)
+  assert.deepEqual([end.json.finished.seconds, end.json.finished.penalty], [-0.4, 0.4], "no table left to take it from: the whole overspend becomes time")
+  for (const station of ["network", "oem", "dc", "compute"]) assert.equal((await lockAll(clean.id, station)).json.finished.inZone, true)
+
+  const s = await stateNow()
+  const rows = Object.fromEntries(standings(s).map((r) => [r.team.name, r]))
+  assert.deepEqual([rows.Clean.position, rows.Last.position, rows.First.position], [1, 2, 3])
+  assert.deepEqual([rows.Clean.seconds, rows.Last.seconds, rows.First.seconds], [1.26, 0.54, -0.35])
+  assert.deepEqual([rows.Clean.blown, rows.Last.blown, rows.First.blown], [0, 1, 1])
+  /* First's other tables open on reduced caps; Last's were finished before it overspent and keep theirs; Clean's are untouched. */
+  assert.deepEqual(["network", "dc", "compute"].map((id) => rows.First.tables[id].cut.capex), [300_000, 500_000, 600_000])
+  assert.deepEqual(rows.First.tables.dc.cut.from, [{ station: "oem", capex: 500_000, opex: 0 }])
+  for (const id of ["network", "dc", "compute"]) assert.deepEqual([rows.Last.tables[id].cut.capex, rows.Last.tables[id].cut.opex, rows.Clean.tables[id].cut.capex], [0, 0, 0])
+  /* The finish times are the order: strictly increasing per team, whatever the clock did. */
+  const times = ["network", "dc", "compute", "oem"].map((id) => teamOf(s, last.id).finished[id].at)
+  assert.deepEqual([...times].sort((a, b) => a - b), times)
+  assert.equal(new Set(times).size, 4, "never a tie")
+  /* The ticker says it, once each. */
+  const texts = s.recent.map((e) => [e.kind, e.text])
+  assert.ok(texts.some(([kind, text]) => kind === "budget" && text === "First blew the budget at OEMs: 0.35 s time penalty, and less to spend at its other tables"))
+  assert.ok(texts.some(([kind, text]) => kind === "budget" && text === "Last blew the budget at OEMs: 0.40 s time penalty"), JSON.stringify(texts))
+
+  /* First plays on. The reference answer at Datacenter & Power no longer fits its reduced cap, and is judged on it; a cheaper answer at Connectivity is in the zone. */
+  const dc = await lockAll(first.id, "dc")
+  assert.deepEqual([dc.json.finished.status, dc.json.finished.seconds, dc.json.finished.penalty], ["over", -0.3, 0.3], "the server judges each table on the caps as they stand for that team")
+  const cut = rows.First.tables.network.cut
+  const cheaper = { link: "redundant", path: "crossconnect", garage: "umbilical" }
+  assert.equal(boardFor("network", cheaper, "standard", cut).inZone, true)
+  assert.equal((await lockAll(first.id, "network", cheaper)).json.finished.inZone, true, "a table on reduced caps can still be won")
+  const after = standings(await stateNow()).find((r) => r.team.id === first.id)
+  assert.equal(after.seconds, Math.round((-0.35 - 0.3 + boardFor("network", cheaper, "standard", cut).seconds) * 100) / 100)
+  /* The race still takes the team, with its start penalty. */
+  assert.equal((await call(`/api/teams/${first.id}/enter`, {})).status, 200)
+  const race = await host("/api/host/race", {})
+  assert.equal(race.status, 200)
+  const entry = teamsOnly(race.json.race.grid).find((g) => g.id === first.id)
+  assert.deepEqual([entry.hold, entry.car.consistency, entry.car.power], [2, 0.97, 0.97], "two blown budgets: two attributes down, and the longest hold")
+  await host("/api/host/reset", {})
+})
+
+test("a game saved by the previous version loads: renamed settings are carried over, every finished table is scored again by the budget rule, in the order the tables finished", async () => {
+  /* As the version before this one saved it: the old ids of two settings, and finish records with no penalty (over a cap found 0.00 s then). */
+  const saved = {
+    id: "previous-version", version: 77, teamSeq: 3,
+    settings: { budget: "standard", stations: ["network", "oem", "dc", "compute"] },
+    clock: { status: "open", totalMs: 0, endsAt: null, remainingMs: null, endedAt: null, endedBy: null, pausedAt: null },
+    race: null, readout: null, seats: {}, recent: [{ at: 5000, team: "t1", station: "oem", kind: "blocked", text: "Kept: not allowed at OEMs, over the CapEx cap" }],
+    teams: [
+      { id: "t1", name: "Kept", color: TEAM_COLORS[0], choices: { vendor: "dgx", payment: "buy", support: "4h", location: "colo", cooling: "liquid", power: "standard", ...pick("network") },
+        touched: { oem: 4000, dc: 6000, network: 7000 }, finished: { oem: { at: 4000, fit: 40, seconds: 0, status: "over", inZone: false }, dc: { at: 6000, fit: 88, seconds: 0.29, status: "zone", inZone: true }, network: { at: 7000, fit: 95, seconds: 0.32, status: "zone", inZone: true } },
+        upgrades: { dc: { id: UPGRADES.dc[0].id, gain: UPGRADES.dc[0].gain, at: 6500, by: "Sam" } }, entered: null },
+      { id: "t2", name: "Old kit", color: TEAM_COLORS[1], choices: { vendor: "incumbent", payment: "buy", support: "basic", power: "standard" }, touched: { oem: 4500, dc: 4600 }, finished: { oem: { at: 4500, fit: 33, seconds: 0, status: "off", inZone: false } }, upgrades: {}, entered: null },
+    ],
+    sync: { host: "", via: "", game: null, full: true, queue: [{ op: "lock", team: "t2", station: "dc", key: "power", value: "standard", at: 4600 }], moved: {}, notes: [], refs: {}, gone: [] },
+  }
+  const s = migrateState(structuredClone(saved))
+  const [kept, oldKit] = s.teams
+  /* The two renamed settings. */
+  assert.deepEqual([oldKit.choices.vendor, oldKit.choices.power, kept.choices.power], ["lastgen", "rated", "rated"], "the old ids of the last-generation servers and the rated power setting are carried over")
+  assert.deepEqual(Object.keys(oldKit.choices).sort(), ["payment", "power", "support", "vendor"], "no choice is lost")
+  assert.deepEqual(s.sync.queue.map((op) => op.value), ["rated"], "a change still waiting for the main host is carried over too")
+  assert.deepEqual([oldKit.finished.oem.at, oldKit.finished.oem.status, oldKit.finished.oem.seconds], [4500, "off", 0], "the standard setup, locked, still finds nothing")
+  /* The budget rule applies: OEMs finished first and was over its CapEx cap, so it costs time and the tables after it are judged on reduced caps. */
+  assert.deepEqual([kept.finished.oem.at, kept.finished.oem.seconds, kept.finished.oem.penalty], [4000, -0.35, 0.35])
+  assert.deepEqual([kept.finished.dc.at, kept.finished.dc.status, kept.finished.dc.penalty], [6000, "over", 0.3], "the table finished next no longer fits its reduced cap")
+  assert.deepEqual(kept.upgrades, {}, "so its upgrade goes: only a table in the zone carries one")
+  assert.deepEqual([kept.finished.network.at, kept.finished.network.inZone], [7000, true], "a cheaper table still fits")
+  const rows = standings(s)
+  assert.deepEqual(rows.map((r) => [r.team.name, r.seconds, r.blown]), [["Old kit", 0, 0], ["Kept", Math.round((-0.35 - 0.3 + kept.finished.network.seconds) * 100) / 100, 2]])
+  assert.deepEqual(s.recent, saved.recent, "the ticker keeps what was said at the time")
+  /* Loading it twice changes nothing more, and it plays on. */
+  assert.deepEqual(migrateState(structuredClone(s)).teams, s.teams)
+  const other = await mkdtemp(join(tmpdir(), "podium-previous-"))
+  await writeFile(join(other, "state.json"), JSON.stringify(saved))
+  const loaded = createApp({ dataDir: other, env: ENV })
+  try {
+    assert.deepEqual(loaded.getState().teams.map((t) => t.choices.power), ["rated", "rated"])
+    const ask = async (path, body) => json(await respond(loaded.handle, new Request(`http://local.test${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { remoteAddress: "127.0.0.1" }))
+    assert.equal((await ask("/api/teams/t2/choices", { station: "dc", choices: { power: "boost" } })).status, 409, "a locked dial stays locked under its new id")
+    assert.equal((await ask("/api/teams/t2/choices", { station: "dc", choices: { location: "colo" } })).status, 200)
+    assert.equal((await ask("/api/teams/t2/choices", { station: "dc", choices: { cooling: "standard" } })).status, 409, "the old id of a setting is not a setting of any other dial")
+  } finally {
+    loaded.close()
+    await rm(other, { recursive: true, force: true })
+  }
+})
