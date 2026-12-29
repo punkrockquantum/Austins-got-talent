@@ -1,5 +1,11 @@
 # Podium 2027
 
+![The race on the projector: the grid walk in 3D, with the timing tower and the map of the circuit](docs/race-projector.jpg)
+
+*The race on the room's projector. More pictures: [the driver's iPad](docs/race-ipad.jpg),
+[the first corner](docs/race-turn1.jpg), [the start](docs/race-start.jpg). How it is drawn:
+[The 3D view](#the-3d-view).*
+
 ## Run it on the day
 
 Three steps, about five minutes, on a Mac or a Windows laptop. No account is needed.
@@ -33,8 +39,8 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
   that first page. On linked computers the event is run from the main host, and the page links to
   the main host's as well. Host controls asks for [the host PIN](#the-host-pin).
 - **One version everywhere:** before an event, download the ZIP again on every computer and
-  redeploy the main host. This version changed the budget rule and what the race sends: old and new
-  copies cannot share an event. A game saved by an older version still loads, under the new rules.
+  redeploy the main host. This version changed the budget rule, what the race sends and how long
+  the start takes (a flight over the circuit comes first): old and new copies cannot share an event. A game saved by an older version still loads, under the new rules.
 - **To stop**, close the window. The game is saved: starting again carries on where it was.
 - **Linking, for the organiser:** put the main host's address in `main-host.txt` (on GitHub, so every
   download is linked) or under **Host controls → Main host** ([more](#linked-games-several-computers-one-event)).
@@ -63,11 +69,18 @@ open the address of the computer that does.
 3. Put **Projector** on the big screen. Under **The grid** it shows one large QR code, a short
    address such as `192.168.1.20:8080/drive`, and each team's seat: *No iPad yet*, *iPad ready*,
    *Practising*.
-4. **Start race** when the room is ready. The projector walks the grid, team by team, then five red
-   lights. A team with no iPad races on autopilot, and its iPad can still take the wheel later.
+4. **Start race** when the room is ready. The projector flies over the circuit, walks the grid,
+   team by team, then five red lights. A team with no iPad races on autopilot, and its iPad can
+   still take the wheel later.
 5. **An iPad died?** Host controls → **Race** → **Free seat**, at any time, mid-race included: the
    autopilot has the car at once, and the next iPad to tap that team drives on.
-6. **The address does not open on an iPad?** Host controls → **iPads and the room** says which
+6. **The picture.** The race is drawn in 3D where the device can, and flat (from above) where it
+   cannot. **Before the event, try it on the real devices:** open **Projector** on the laptop that
+   will show it and one team's **Drive** page on an iPad, tap **Practise**, and drive a lap. If the
+   picture stutters and does not settle within ten seconds, set **Picture** (top right) to **Flat
+   (2D)** on that device, or tap **2D view** on the iPad: it is remembered, and the race is the
+   same race. [The 3D view](#the-3d-view) has the detail.
+7. **The address does not open on an iPad?** Host controls → **iPads and the room** says which
    address is given out and why, lists the computer's other addresses (a VPN or a second network
    adds some) with **Use this one**, and takes an address you type. Then: VPN off, iPads off any
    guest Wi-Fi, Node allowed through the firewall. *Started for this computer only* means: close
@@ -79,7 +92,9 @@ open the address of the computer that does.
 1. Tap **Drive** on the team hub. Or scan the projector's QR code (or type the short address) and
    tap your team. That iPad has the car; a second device for the same team is told so and watches.
 2. Hold the iPad in landscape: steer with the left thumb, **GO** and **BRAKE** with the right.
-   **Practise while you wait.** An attached keyboard works too (arrow keys).
+   **Practise while you wait.** An attached keyboard works too (arrow keys). The picture is in 3D
+   from behind your car, in practice and in the race; **2D view** (top left) shows the circuit
+   from above instead, if you prefer it.
 3. If the page says it cannot keep the screen awake, set **Auto-Lock** to **Never** for the race.
 4. Reloaded, asleep or off the Wi-Fi for a moment? Open the page again: the seat is still that
    iPad's, and the autopilot drove the car meanwhile.
@@ -770,7 +785,7 @@ alone; the server referees progress, not contact.
   projector shows a crash from contact as it shows any other.
 
 **The race.** The host taps **Start race** (or the projector's Start race with the race password).
-First **the grid walk**, so the room knows which car is whose: each team's car in turn (1.2
+First five seconds **over the circuit**, then **the grid walk**, so the room knows which car is whose: each team's car in turn (1.2
 seconds each, in grid order) with its grid place, its drawing in the team's colour, its name and
 whether an iPad is driving it, a ring round that car on the circuit and its row lit in the tower.
 Then eight seconds with the five red lights, and it is lights out. A car held by an FIA start penalty
@@ -779,6 +794,102 @@ team colour (a white ring means a driver is at the wheel; the computer cars are 
 name on a plate that is kept clear of the other plates, the lights, and a timing tower with every
 car: position, name, driver, autopilot or computer car, the car's four bars, lap and gap. A car that has crashed turns on the spot and smokes, and its line
 in the tower says **CRASH** until it is back on the track.
+
+### The 3D view
+
+On a device that can draw it, the race is shown in three dimensions: on the projector as a
+broadcast would show it, and on each driver's iPad from behind the team's own car, **in practice
+as well as in the race**. The circuit is built from the same centreline as the flat view, with
+real elevation (a climb of about 12 m from the line to a blind first corner, the highest point of
+the lap), the esses, the long back straight, the stadium section, the pit straight with its
+roofed main grandstand and the pit building, and a tall red observation tower. Round it: kerbs,
+run-off painted red, white and blue with stars, barriers, catch fencing, tyre walls, marshal
+posts with light panels, the start gantry with its five lights, grandstands full of people,
+boards, dry grass, scrub and low hills, in late-afternoon light after a shower, the track still
+damp in places. The cars are the flat view's car as a model built in code: the team's colour, its
+number or initial, wheels that spin and steer, a halo, wings, a rear light; a heavy crash takes
+half the front wing off, with sparks and smoke. Every name on a board is invented (the computer
+cars' teams and the event's own): no real team, sponsor, series or circuit is named or drawn.
+
+**The flat view is always there.** The 3D view is only a picture: the cars, the network and the
+result never depend on it. A page shows the flat view (the circuit from above) when the browser
+has no WebGL2, while the 3D view is loading, when the graphics context is lost (3D again when it
+comes back; the flat view for good if it is lost twice), when anything in the 3D view fails, and
+when a device cannot hold its frame rate even on the lowest level. The driver has a one-tap
+**2D view** / **3D view** button on the driving view; both race pages have a **Picture** menu
+(3D automatic, high, medium, low, or Flat 2D). Either choice is remembered on that device.
+
+**It is on by default**, on automatic. It has been drawn and read back in headless Chrome with
+software rendering, and its draw calls, triangles, passes and texture memory counted; it has
+**not** been run on a real graphics card or a real iPad. Try it on the projector's laptop and one
+iPad before an event (the checklist is in [Race with iPads](#race-with-ipads)); if either
+struggles, set Picture to **Flat (2D)** on that device and the race is exactly as it was before
+this view existed.
+
+**Quality levels.** Automatic starts a laptop on high and a touch device on medium, lets twenty
+frames settle, measures thirty, and from then on steps down whenever frames stay out of budget:
+first to a lower resolution inside the level, then to the next level, and never back up, so it
+cannot oscillate (`public/js/race/quality.js`). A device that starts at twice its budget drops a
+whole level at once. The lowest level a device reached is remembered, so a reload does not
+measure its way down again.
+
+| Level | For | Frame budget | What it draws |
+|---|---|---|---|
+| High | the projector's laptop | 16.7 ms (60 a second) | Everything: all six techniques, 4x anti-aliasing, reflections at half resolution, 32-step light shafts, the whole crowd, 2048 px sun shadows. Up to 1.5x device pixels, 3.2 million pixels at most. |
+| Medium | an iPad | 33.4 ms (30 a second) | Instancing, PBR, bloom and grading; reflections at quarter resolution; 12-step light shafts; no anti-aliasing; 40% of the crowd, 60% of the trees; a shorter view; 1024 px shadows. Up to 1.25x device pixels, 2.0 million at most. |
+| Low | a weak device | 33.4 ms | Instancing and PBR only, in one pass: no bloom, no reflections, no light shafts, no grading pass (the renderer's own filmic tone mapping), no shadow map (a soft shadow under each car), 15% of the crowd. At most 1.3 million pixels, at 85%, 65% or 50% resolution. |
+| Flat (2D) | anything else | | The circuit from above: no WebGL. |
+
+**The six techniques**, and where each is:
+
+| Technique | Where it is used |
+|---|---|
+| Procedural instancing | `world.js` places everything from the centreline with a seeded generator (the same every time), and `scene3d.js` draws each kind as one instanced mesh: about 5,800 people (varied shirts, a little movement), 700 trees, 1,600 bushes, 800 barrier sections, 330 fence panels, 190 tyre-wall sections, 580 kerb blocks, 24 marshal light panels, 17 floodlights, 65 boards, 120 stand modules; and `car3d.js` the twelve cars (bodies, wheels, wings, lights) the same way. About 10,300 instances in roughly 90 draw calls. |
+| PBR textures | `textures3d.js` makes albedo, normal, roughness and metalness maps in code at load (no image is downloaded): asphalt with aggregate, a rubbered-in racing line and tyre marks; painted kerbs and run-off; concrete; grass; carbon weave; clear-coated metallic paint; rubber; fence mesh. The sky is drawn by a shader and blurred into the environment map that lights everything (image-based lighting). |
+| Planar reflections | `render3d.js` draws the scene mirrored in the plane of the road where the camera is looking (it tilts with the hill), at half or quarter resolution; the road's shader in `scene3d.js` mixes it in where the track is damp, by Fresnel falloff and roughness: cars, lights, stands and sky reflect in the wet patches and the painted run-off. |
+| Emissive bloom | `post3d.js`: the scene is drawn into a half-float (HDR) target; what is brighter than white (brake and rain lights, the five start lights, marshal panels, floodlights, the big screens, sparks) is blurred down and up a chain of targets and added back. |
+| Volumetric light | `post3d.js`: shafts from the low sun, marched in screen space through the sky's brightness and masked by everything in front of it, so they fall between stands, trees and cars; haze, dust and tyre smoke catch the sun (`render3d.js`). |
+| Colour grading | `post3d.js`, the last pass: filmic (ACES) tone mapping, a warm grade, a light vignette and a dither against banding. |
+
+Each can be switched off and on from the browser's console (`podiumPicture.renderer.set("bloom",
+false)`); the tests do so and measure the change.
+
+**Budgets**, declared in `quality.js` and held by the tests in a real frame, and what was measured
+in software rendering at 1280x720 (these counts do not depend on the graphics card):
+
+| Level | Draw calls (budget / measured) | Triangles (budget / measured) | Passes (budget / measured) | Textures and targets (budget / worked out from their sizes) |
+|---|---|---|---|---|
+| High | 190 / 70 to 102 | 1,250,000 / 820,000 to 1,020,000 | 16 / 13 to 15 | 140 MB / 92 MB |
+| Medium | 170 / 82 to 98 | 700,000 / 560,000 to 630,000 | 13 / 11 to 13 | 110 MB / 37 MB |
+| Low | 80 / 45 to 53 | 260,000 / about 220,000 | 1 / 1 | 90 MB / 18 MB |
+
+Nothing is allocated per frame: matrices, colours and particles are written into buffers made at
+the start. The view loads behind the lobby and the driver's waiting screen (the engine, then about
+a quarter of a second to make the maps and the place, then every shader compiled and one hidden
+frame drawn), so it is ready before the lights; a page that opens late shows the flat view until
+it is.
+
+**Cameras.** The projector is directed (`director.js`), from the race alone and never from chance,
+so every projector shows the same broadcast: a flight over the circuit, the grid walk past each
+team's car, the grid from behind with the five lights until the field is away, then the race from
+fourteen trackside cameras, from behind a car and from high above. It cuts to a team's crash
+(never within 1.5 seconds of the last cut, and once a crash), to the closest fight near the front
+and to the leader, and every third choice is the next team in turn, so every team is seen. A shot
+lasts 4 to 11 seconds. With **reduced motion** set on the device, shots last 8 to 20 seconds, a
+crash waits its turn, the flight over the circuit stands still and nothing shakes. The timing
+tower stays beside the picture, a small map of the circuit in its corner always shows every car,
+and a caption names the car in shot. The driver's camera sits behind and above the car, looking
+up the road, with the racing line painted on the road, a red band across it where to brake, and
+arrow boards at the corners; on a touch screen the picture is moved up, clear of the pads.
+
+**The engine.** WebGL2 through [three.js](https://threejs.org/) 0.184.0, copied into
+`public/vendor/three/` (two files, 750 KB as written, about 190 KB gzipped) and served by the game
+itself: nothing is fetched from another server and nothing is installed. The post-processing, the
+reflection and everything else above is the game's own code. three.js is © 2010-2026 three.js
+authors and is used under the MIT licence; the licence text is in
+[`public/vendor/three/LICENSE`](public/vendor/three/LICENSE), and
+[`public/vendor/three/README.md`](public/vendor/three/README.md) records the release, where it was
+downloaded from and the hashes it was checked against.
 
 - **No driver, no problem:** a car with no driver at lights out is driven by the autopilot, which
   steers part of the racing line, brakes a little early and never uses all of a corner's speed:
@@ -1050,7 +1161,7 @@ cannot be shown by this one, so it is cleared exactly as **Clear the race** woul
 untimed, and the race can be run again). A race in today's format is kept, in progress or finished.
 **What this version changed in the saved and synced shapes:** the state gained `room` and a seat
 may carry `practising` (an older save has neither and loads as it is); a browser is sent `reach`;
-lights out now follows a grid walk, so the start is later than an older page expects; seats can be
+lights out now follows a flight over the circuit (5 seconds) and a grid walk, so the start is later than an older page expects; seats can be
 claimed and freed during the race; and a driver's reports may go backwards. A linked laptop or a
 driver's page from the previous version would disagree with this one about all of that, which is
 why every computer and the main host must run the same version at an event. Saves from the old six-table game load into the four-table
@@ -1176,7 +1287,14 @@ public/js/race/          the race, in parts that the driver's page and the proje
   input.js               the driver's hands: the keys and the thumb pads
   hud.js, tower.js       the driver's instruments and the projector's timing tower: DOM, written only when something changes
   effects.js             tyre marks, sparks, shake and flash, as numbers any renderer can draw
-  renderer.js            the renderer interface and its loader; render2d.js (the driver's canvas) and rendermap.js (the projector's circuit) implement it
+  renderer.js            the renderer interface and its loader; render2d.js (the driver's canvas) and rendermap.js (the projector's circuit) implement it, and so does the 3D view
+  picture.js             which picture a page shows: the 3D view or the flat one, the level, the fallbacks, the Picture menu (small; on both race pages)
+  quality.js             the quality levels, the budgets, and the controller that steps down from measured frame times (no browser)
+  director.js            the broadcast's director: which car the projector's camera is on and from where (no browser)
+  world.js               the place, from the centreline and a seed: the hill, and where every stand, person, tree, barrier, kerb, light and board goes (no browser)
+  textures3d.js          the materials' maps, made in code: albedo, normal, roughness and metalness (no browser)
+  render3d.js            the 3D renderer: fetched only when a page wants it, with scene3d.js (the circuit and its surroundings), car3d.js (the cars) and post3d.js (bloom, light shafts, the grade)
+public/vendor/three/     three.js 0.184.0, unchanged, with its licence and where it came from (README.md there)
 public/js/carview.js     the car's four attributes as bars (hub, driver, projector, readout)
 public/js/qr.js          a small QR code encoder for the driver's address (byte mode, level L, versions 1–5)
 public/js/linkwords.js   the words for the link to a main host: one wording for the pill on every screen and the launcher window
@@ -1291,7 +1409,7 @@ address to listen on and `TRUST_PROXY` names the proxy whose header gives the cl
 | `POST /api/teams/<id>/seat` | No PIN. `{action: "claim"}` → `{token}` for the first device (`409` if another holds it), before or during the race; `{action: "release", token}` gives it up (before the start); `{action: "practice", token, on}` says whether that device is practising. `409` once the race is classified. |
 | `POST /api/host/seat` | `{team}`: the host frees a seat, before or during the race. `409` once the race is classified. |
 | `POST /api/host/room` | `{address}`: the address the room is given for this game, or `""` to let the game find one. `400` for an address that is not an http(s) origin; `409` where `ROOM_ADDRESS` sets it. |
-| `POST /api/host/race` | Start the race on the host PIN. Ends play, enters every team, saves the grid; lights out follows the grid walk (1.2 seconds a team) and 8 seconds of lights. |
+| `POST /api/host/race` | Start the race on the host PIN. Ends play, enters every team, saves the grid; lights out follows 5 seconds over the circuit, the grid walk (1.2 seconds a team) and 8 seconds of lights. |
 | `POST /api/race/run` | Start the race from the projector: `{password}`, where `password` is the race password. |
 | `GET /api/race/live` | The live race: `{ now, on, done, startsAt, cars: [{ id, d, v, f, m, l?, x? }] }` (distance, speed, finishing time, `d`river or `a`utopilot; for a driven car `l`, metres across the road, and `x: 1` while it is crashed). Never saved, never moves `version`. |
 | `POST /api/race/report` | No PIN; the seat's token. `{team, token, d, v, ft?, l?, x?}`: the driver's distance and speed, the finishing time once finished, and optionally where the car is across the road (within the barriers) and whether it has crashed (0 or 1). `d` may go back and `v` may be negative, as fast as a car reverses and no faster. Answers the live race. `403` without the seat, `422` for a report the car could not have made, `409` when no race is running. A page that sends only `d` and `v` still races. |
@@ -1472,6 +1590,33 @@ The suites (`node:test`, no dependencies) cover:
   names each team, a reload mid-race keeps the seat and the car's place, the host frees a seat
   mid-race and a replacement iPad drives on, and the race is classified with no JavaScript error
   on any screen.
+- **The 3D view** (`tests/picture.test.js`, no browser): the quality controller fed frame times (a
+  device that keeps up is left alone; one that does not steps down, resolution first; it never
+  steps up, whatever forty random devices do; it ends in the flat view; a sleeping page and a level
+  chosen by hand are left alone); the director (the same race directed the same way twice; the
+  flight, the grid walk and the start; every shot 4 to 11 seconds; a team's crash cut to within
+  1.5 seconds but not sooner than that after the last cut, and once; far fewer cuts with reduced
+  motion; every team shown); the generators (the same from the same seed, every count inside its
+  limit, thousands of people in many colours, nothing on the road, the cameras behind the barrier);
+  the hill; the maps made in code (the same every time, inside the texture budget); the vendored
+  engine against the sizes and SHA-256 hashes in its record, with no add-ons, no CDN, no
+  `package.json` entry; and that only the race pages can fetch the 3D view, that the simulation,
+  the server and a cloud host never reach it, and that a failure in it is a warning and the flat
+  view, never an error.
+- **The 3D view in Chrome** (`tests/picture.browser.test.js`), drawn with Chrome's software WebGL
+  and read back from the screen: the renderer draws a lit picture; **each of the six techniques
+  switched off changes it and switched on again restores it**; high, medium and low each stay
+  inside their draw-call, triangle, pass and texture budgets; a lost context draws nothing and a
+  restored one a whole picture. On the driver's page: **practice and the race in 3D** from behind
+  the team's car, the car driven with a thumb, one tap to the flat view and back, a lost context
+  (the flat view at once, the car drives on), a restored one (3D again), a second loss (the flat
+  view for good), and the race classified. On the projector: the flight over the circuit, the map
+  small in its corner, the tower's twelve rows, a car in shot with its caption, the same losses,
+  the flat view chosen by hand and 3D again, and the podium. In a Chrome with no WebGL: the flat
+  view on both pages, the menu saying why, nothing of the 3D view downloaded, and the race
+  classified. No JavaScript errors anywhere. **If a machine's Chrome cannot make a WebGL2 context
+  even in software, the 3D tests skip with a notice** and the last one still runs; every other
+  Chrome test runs with WebGL switched off, so it sees the flat view on any machine.
 - **A busy machine is slow, not wrong.** The browser tests wait for what they check (the car where
   it should be, a line on the screen) and not for a length of time; a moment that passes, like the
   five lights or a three-second crash, is noted by the page itself; and every wait is given six
