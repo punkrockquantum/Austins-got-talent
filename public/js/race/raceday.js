@@ -11,10 +11,13 @@
  * (marked `npc`), always on autopilot, and they are in the running order and the classification;
  * the podium, the points and the readouts are the teams' own.
  */
-import { standings } from "./model.js"
-import { carFor } from "./car.js"
+import { standings } from "../model.js"
+import { carFor } from "../car.js"
 import { BASE, carSetup, simulate, distanceAt, timeAt, topSpeed, RACE_M, RACE_LAPS, GRID_GAP_M, MAX_RACE_S } from "./physics.js"
 import { LAP_M, WALL_M } from "./track.js"
+import { POINTS, computerCount } from "../results.js"
+
+export { POINTS, RACE_POINT_MULT, GRID_SIZE, COMPUTER_MIN, computerCount, teamsOnly, beatLine } from "../results.js"
 
 /** From the host's "Start race" to lights out: a moment to get ready, then five red lights a second apart. */
 export const START_LEAD_MS = 8000
@@ -45,13 +48,7 @@ export const FINISH_GRACE_S = 20
 /** No driver can cover more ground than the autopilot's run played this much faster, plus a few metres: the ceiling for a reported position. */
 export const CEILING_PACE = 1.1
 export const CEILING_M = 25
-/** F1 points for the finishing order; a team's score is its table points plus four times these. */
-export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
-export const RACE_POINT_MULT = 4
 
-/** Computer cars fill the grid to this many cars, and there are never fewer than COMPUTER_MIN of them. */
-export const GRID_SIZE = 12
-export const COMPUTER_MIN = 2
 /** This many of the best teams start ahead of every computer car; behind them the grid is mixed. */
 export const FRONT_TEAMS = 3
 /**
@@ -78,8 +75,6 @@ export const REACTION_S = 0.12
 /** Their pace, as all four attributes at once: from a little slower than the standard car to about the reference build (four tables in the zone, no upgrades), which still beats them all. */
 export const COMPUTER_PACE = Object.freeze([0.994, 1.037])
 
-/** How many computer cars a grid of `teams` teams gets. */
-export const computerCount = (teams) => Math.max(COMPUTER_MIN, GRID_SIZE - teams)
 
 /** A small seeded generator (mulberry32): the same seed always gives the same numbers. */
 function seeded(seed) {
@@ -141,8 +136,6 @@ export function buildGrid(state, seed = 0) {
 /** A grid entry's autopilot run: where it is every quarter second from lights out, and when it finishes. */
 export const timelineFor = (g) => simulate(carSetup(g.car, { share: Number.isFinite(g.share) ? g.share : BASE.share, bias: Number.isFinite(g.bias) ? g.bias : 0 }), { slot: g.slot, hold: g.hold })
 
-/** The teams' own entries on a grid (or rows of a classification): everything but the computer cars. */
-export const teamsOnly = (list) => (list || []).filter((x) => !x.npc)
 
 const gridDist = (g) => -g.slot * GRID_GAP_M
 
@@ -237,8 +230,6 @@ export function classify(grid, cars) {
   })
 }
 
-/** "Beat 7 of 9 computer cars", or "" for a race that had none. */
-export const beatLine = (row) => (row?.npcs ? `Beat ${row.beat} of ${row.npcs} computer car${row.npcs === 1 ? "" : "s"}` : "")
 
 /** The running order from a snapshot's cars (finishers first, by time; then by distance), with each car's lap. */
 export function runningOrder(cars) {

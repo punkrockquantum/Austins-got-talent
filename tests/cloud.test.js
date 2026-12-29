@@ -18,8 +18,8 @@ import { serverSource } from "./helpers/sources.js"
 import { nodeRequest, respond } from "../cloud/adapter.mjs"
 import { durableStore, STATE_KEY } from "../cloud/store.mjs"
 import { createCloudGame, gameEnv } from "../cloud/game.mjs"
-import { timelineFor, teamsOnly, computerCars } from "../public/js/raceday.js"
-import { carSetup, createCar, step, perfect, RACE_M } from "../public/js/physics.js"
+import { timelineFor, teamsOnly, computerCars } from "../public/js/race/raceday.js"
+import { carSetup, createCar, step, perfect, RACE_M } from "../public/js/race/physics.js"
 import { pick } from "./routes.js"
 
 const root = new URL("../", import.meta.url)

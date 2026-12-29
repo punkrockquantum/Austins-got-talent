@@ -9,8 +9,8 @@ import { TEAM_COLORS, TEAM_NAME_MAX, RECENT_MAX, UPGRADES, STATIONS, tablePoints
 import { boardFor, teamSeconds, standings } from "../public/js/model.js"
 import { tableStory } from "../public/js/report.js"
 import { phaseOf } from "../public/js/session.js"
-import { timelineFor, teamsOnly, computerCars, COMPUTER_CARS, START_LEAD_MS, FINISH_GRACE_S } from "../public/js/raceday.js"
-import { distanceAt } from "../public/js/physics.js"
+import { timelineFor, teamsOnly, computerCars, COMPUTER_CARS, START_LEAD_MS, FINISH_GRACE_S } from "../public/js/race/raceday.js"
+import { distanceAt } from "../public/js/race/physics.js"
 import { respond } from "../cloud/adapter.mjs"
 import { pick } from "./routes.js"
 

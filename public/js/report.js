@@ -7,7 +7,7 @@
 import * as C from "./catalog.js"
 import { boardFor, tableResult, betterSetup, teamScore } from "./model.js"
 import { carFor, carLine } from "./car.js"
-import { RACE_POINT_MULT, teamsOnly, beatLine } from "./raceday.js"
+import { RACE_POINT_MULT, teamsOnly, beatLine } from "./results.js"
 
 const stationOf = (id) => C.byId(C.STATIONS, id)
 const ALL = C.STATIONS.map((s) => s.id)

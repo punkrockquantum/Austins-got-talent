@@ -11,12 +11,15 @@ import { podiumGraphic } from "/js/podium.js"
 import { standings } from "/js/model.js"
 import { carFor } from "/js/car.js"
 import { miniBars } from "/js/carview.js"
-import { TRACK, pointAt, LAP_M, ROAD_HALF_M } from "/js/track.js"
-import { RACE_M, RACE_LAPS, GRID_GAP_M, GRID_LAT_M, timeAt, lateralAt } from "/js/physics.js"
-import { runningOrder, timelineFor, LIGHTS, RACE_POINT_MULT, teamsOnly, computerCount, GRID_SIZE } from "/js/raceday.js"
-import { carIcon, carGroup, carMark } from "/js/f1car.js"
+import { RACE_LAPS, ASLEEP_S } from "/js/race/physics.js"
+import { runningOrder, LIGHTS } from "/js/race/raceday.js"
+import { RACE_POINT_MULT, teamsOnly, computerCount, GRID_SIZE } from "/js/results.js"
+import { raceFeed } from "/js/race/net.js"
+import { createField, setGrid, nextLine, placeField } from "/js/race/field.js"
+import { createTower, TOWER_MS } from "/js/race/tower.js"
+import { loadRenderer, newScene } from "/js/race/renderer.js"
+import { carIcon, carMark } from "/js/f1car.js"
 import { phaseOf, phaseInfo, phaseRemainingMs, playOpen } from "/js/session.js"
-import { COTA_PATH_D, COTA_VIEWBOX, COTA_TURNS } from "/js/cota.js"
 import { el, clock, post, watchState, gameClock, installErrorLogging, instructionsButton, button, confirmDialog, patchSlot, setText, qrImage, WORDS, mainHostOf, hostLabel } from "/js/ui.js"
 
 installErrorLogging("race")
@@ -30,16 +33,17 @@ const CYCLE_MS = 20_000
 const LEARNED = "learned"
 /** How many latest results the ticker shows. */
 const TICKER_LINES = 5
-/** How often the live race is read while it runs. */
-const LIVE_MS = 300
 const teamParam = params.get("team")
 
 document.getElementById("tools").replaceChildren(instructionsButton("projector"), button(WORDS.returnHome, () => { location.href = "/" }, { small: true }))
 
 let state = null
-let offset = 0
-/** The live race view while it is on screen: its DOM, the last snapshot and the animation frame. */
+/** The network: the game's clock as this screen reads it, and the live race. */
+const feed = raceFeed()
+/** The live race view while it is on screen: its renderer, its field, its DOM and the animation frame. */
 let live = null
+const scene = newScene()
+scene.calm = matchMedia("(prefers-reduced-motion: reduce)").matches
 let viewKey = ""
 let gameId = null
 let held = null
@@ -48,7 +52,7 @@ let cycleAt = Date.now()
 
 watchState((next, off) => {
   state = next
-  offset = off
+  feed.fromState(off)
   if (!gameClock(state)) {
     lapBox.textContent = "--:--"
     sub.textContent = "Reconnecting to the game server"
@@ -61,10 +65,9 @@ watchState((next, off) => {
     viewKey = ""
   }
   gameId = state.id
+  wantMap()
   render()
 }, 1000)
-
-const shortLabel = (name) => (name.length > 12 ? `${name.slice(0, 11)}…` : name)
 
 function toast(text) {
   const node = el("div", { class: "toast" }, text)
@@ -78,7 +81,7 @@ function render() {
   if ((phase !== "race" || mainHostOf(state)) && live) stopLive()
   /* On a linked computer the race is run, and shown live, on the main host: say where. Its result comes back here. */
   if (phase === "race" && mainHostOf(state)) return renderRaceElsewhere()
-  if (phase === "race") return live?.startsAt === state.race.startsAt ? null : startLive()
+  if (phase === "race") return live?.startsAt === state.race.startsAt ? null : mapModule ? startLive() : renderWaiting()
   if (phase === "finish") return renderResults()
   if (phase === "readout") return renderReadouts()
   renderWaiting()
@@ -88,7 +91,7 @@ function render() {
 
 function phaseHeader() {
   const phase = phaseOf(state)
-  const ms = phaseRemainingMs(state, offset)
+  const ms = phaseRemainingMs(state, feed.offset())
   /* A countdown only while a timer is running or paused; otherwise the phase's own word ("No timer" in an open session). */
   lapBox.textContent = Number.isFinite(ms) ? clock(ms) : phaseInfo(phase).idle
   lapBox.classList.toggle("idle", phase === "open")
@@ -263,182 +266,98 @@ function renderWaiting() {
 
 /* ------------------------------------------------------------ the race, live from above */
 
-const SVG_NS = "http://www.w3.org/2000/svg"
-function svgNode(tag, attrs = {}) {
-  const node = document.createElementNS(SVG_NS, tag)
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
-  return node
+/**
+ * The circuit's renderer is fetched as soon as the projector has a game to show, well before any
+ * race: the live view is built only once it is here, so it is whole from its first frame.
+ */
+let mapModule = null
+let mapWanted = false
+function wantMap() {
+  if (mapWanted) return
+  mapWanted = true
+  loadRenderer("map")
+    .then((mod) => {
+      mapModule = mod
+      if (state && gameClock(state)) render()
+    })
+    .catch((err) => {
+      mapWanted = false
+      console.error("[podium] the live race view could not be loaded", err)
+    })
 }
-
-/** The circuit from above: the COTA centreline as a road, the turn numbers and the start and finish line. */
-function trackSvg() {
-  const svg = svgNode("svg", { viewBox: COTA_VIEWBOX, class: "cota", role: "img", "aria-label": "Circuit of the Americas track map" })
-  svg.append(svgNode("path", { d: COTA_PATH_D, fill: "none", stroke: "#3a404b", "stroke-width": 26, "stroke-linejoin": "round" }))
-  svg.append(svgNode("path", { d: COTA_PATH_D, fill: "none", stroke: "#e6e9ef", "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": "2 10" }))
-  for (const turn of COTA_TURNS) {
-    const p = pointAt((turn.s * LAP_M))
-    const label = svgNode("text", { x: p.x + 18, y: p.y - 14, fill: "#9aa3b2", "font-size": 18, "font-weight": 700 })
-    label.textContent = turn.n
-    svg.append(label)
-  }
-  const sf = pointAt(0)
-  svg.append(svgNode("rect", { x: sf.x - 16, y: sf.y - 3, width: 32, height: 6, fill: "#fff" }))
-  return svg
-}
-
-/** How large a car is drawn on the circuit (drawing units per metre of car), and how far across the drawn road a metre of lateral position moves it. */
-const CAR_ON_MAP = 7
-const LAT_ON_MAP = (13 / ROAD_HALF_M) * 0.8
-const LABEL_H = 17
 
 /** Start the live view for the race in the state: build it once, then move the cars every frame from the live snapshot. */
 function startLive() {
   stopLive()
   const race = state.race
-  const svg = trackSvg()
-  const labels = svgNode("g", { class: "car-labels" })
-  const cars = new Map(race.grid.map((g) => {
-    /* The car: a ring under it when a driver is at the wheel, smoke over it when it has crashed. */
-    const node = svgNode("g", { class: g.npc ? "car npc" : "car", "data-team": g.id })
-    const ring = svgNode("circle", { r: 23, fill: "none", stroke: "#fff", "stroke-width": 2.5, class: "car-ring hidden" })
-    const body = carGroup({ color: g.color, mark: carMark(g) })
-    const smoke = svgNode("circle", { r: 17, fill: "rgba(200,200,200,0.65)", class: "car-smoke hidden" })
-    node.append(ring, body, smoke)
-    svg.append(node)
-    /* Its name, on a plate of its own that is kept clear of the other plates. */
-    const text = shortLabel(g.name)
-    const width = Math.round(text.length * 7.4 + 12)
-    /* A computer car's plate is quieter than a team's. */
-    const plate = svgNode("g", { class: g.npc ? "car-label npc" : "car-label", "data-team": g.id })
-    const lead = svgNode("line", { stroke: g.color, "stroke-width": 1.5 })
-    const back = svgNode("rect", { width, height: LABEL_H, rx: 4, fill: g.npc ? "rgba(8,10,14,0.7)" : "rgba(8,10,14,0.88)", stroke: g.color, "stroke-width": g.npc ? 1 : 1.5 })
-    const name = svgNode("text", { x: width / 2, y: 12.5, fill: g.npc ? "#aab2c0" : "#fff", "font-size": 12, "font-weight": g.npc ? 600 : 800, "text-anchor": "middle" })
-    name.textContent = text
-    plate.append(lead, back, name)
-    labels.append(plate)
-    return [g.id, { node, ring, body, smoke, plate, lead, width, shown: -g.slot * GRID_GAP_M, lat: g.slot % 2 ? GRID_LAT_M : -GRID_LAT_M, line: null, x: 0, y: 0, lx: 0, ly: 0 }]
-  }))
-  svg.append(labels)
   const lights = el("div", { class: "lights big", id: "startLights" }, Array.from({ length: LIGHTS }, () => el("i", {})))
-  const tower = el("div", { class: "tower", id: "timingTower" })
+  const towerNode = el("div", { class: "tower", id: "timingTower" })
   const lapLabel = el("div", { class: "race-lap", id: "raceLap" }, "Formation")
+  const trackPanel = el("div", { class: "panel track-panel", id: "trackPanel" }, lapLabel, lights)
+  const renderer = mapModule.create(trackPanel, { grid: race.grid })
+  const field = createField()
+  setGrid(field, `race:${race.startsAt}:${race.grid.length}`, race.grid, "")
+  field.focus = null
+  feed.restart()
   app.replaceChildren(el("div", { class: "race-wrap", id: "liveRace" },
-    el("div", { class: "panel track-panel", id: "trackPanel" }, lapLabel, lights, svg),
-    el("div", { class: "panel" }, el("h3", { style: "margin-bottom:8px" }, "Timing"), tower,
+    trackPanel,
+    el("div", { class: "panel" }, el("h3", { style: "margin-bottom:8px" }, "Timing"), towerNode,
       el("p", { class: "small muted", style: "margin:10px 0 0" }, "White ring: a driver at the wheel. Each car's four bars are aero grip, power, consistency and pit wall, built at the four tables. The grey cars are computer cars: they fill the grid."))))
   sub.dataset.phase = "race"
   sub.textContent = `The ${C.FINALE.race}: ${RACE_LAPS} laps, in the cars the teams built.`
   viewKey = ""
-  live = { startsAt: race.startsAt, cars, lights, tower, lapLabel, snap: null, lastFetch: 0, towerKey: "", frame: 0 }
+  live = { startsAt: race.startsAt, renderer, field, lamps: [...lights.children], lights, tower: createTower(towerNode, race.grid), lapLabel, lit: -1, go: null, out: null, towerAt: 0, lastFrame: performance.now(), frame: 0 }
   live.frame = requestAnimationFrame(liveFrame)
 }
 
-/**
- * Keep the name plates apart: each wants to sit just above and to the right of its car; taken in
- * order down the screen, a plate that would cover one already placed is moved below it. A plate
- * that has had to move is tied to its car by a short line.
- */
-function placeLabels(list) {
-  list.sort((a, b) => a.y - b.y || a.x - b.x)
-  for (let i = 0; i < list.length; i++) {
-    const c = list[i]
-    c.lx = Math.min(1000 - c.width - 2, Math.max(2, c.x + 14))
-    c.ly = Math.max(2, c.y - 28)
-    for (let pass = 0; pass < list.length; pass++) {
-      let moved = false
-      for (let j = 0; j < i; j++) {
-        const o = list[j]
-        if (c.lx < o.lx + o.width + 3 && o.lx < c.lx + c.width + 3 && c.ly < o.ly + LABEL_H + 2 && o.ly < c.ly + LABEL_H + 2) {
-          c.ly = o.ly + LABEL_H + 2
-          moved = true
-        }
-      }
-      if (!moved) break
-    }
-    c.plate.setAttribute("transform", `translate(${c.lx.toFixed(1)} ${c.ly.toFixed(1)})`)
-    /* The line runs from the plate's nearest edge back to the car, in the plate's own coordinates. */
-    c.lead.setAttribute("x1", (c.x - c.lx).toFixed(1))
-    c.lead.setAttribute("y1", (c.y - c.ly).toFixed(1))
-    c.lead.setAttribute("x2", Math.min(c.width, Math.max(0, c.x - c.lx)).toFixed(1))
-    c.lead.setAttribute("y2", c.ly + LABEL_H < c.y ? LABEL_H : 0)
-  }
-}
-
 function stopLive() {
-  if (live) cancelAnimationFrame(live.frame)
+  if (live) {
+    cancelAnimationFrame(live.frame)
+    live.renderer.dispose()
+  }
   live = null
 }
 
-async function fetchLive() {
-  try {
-    const res = await fetch("/api/race/live", { cache: "no-store" })
-    const data = await res.json()
-    if (!live || !Number.isFinite(data.now)) return
-    offset = data.now - Date.now()
-    if (data.cars) live.snap = { now: data.now, t: (data.now - data.startsAt) / 1000, cars: data.cars }
-  } catch {
-    /* The next read will do. */
-  }
-}
-
-function liveFrame() {
+function liveFrame(stamp) {
   if (!live || !state?.race) return
   try {
-    const now = Date.now()
-    if (now - live.lastFetch >= LIVE_MS) {
-      live.lastFetch = now
-      fetchLive()
-    }
-    const t = (now + offset - live.startsAt) / 1000
+    const frameS = Math.min(ASLEEP_S, Math.max(0, (stamp - live.lastFrame) / 1000))
+    live.lastFrame = stamp
+    feed.exchange(Date.now(), false, null, null)
+    const now = feed.now()
+    const t = (now - live.startsAt) / 1000
     /* Five red lights, a second apart, then all out. */
     const lit = t >= 0 ? 0 : Math.min(LIGHTS, Math.max(0, Math.floor(t + LIGHTS + 1)))
-    ;[...live.lights.children].forEach((light, i) => light.classList.toggle("on", i < lit))
-    live.lights.classList.toggle("go", t >= 0 && t < 1.5)
-    live.lights.classList.toggle("hidden", t >= 1.5)
-    const age = live.snap ? Math.min(0.8, Math.max(0, (now + offset - live.snap.now) / 1000)) : 0
-    /* A car on autopilot is where its own run puts it across the road: worked out one car a frame. */
-    for (const g of state.race.grid) {
-      const car = live.cars.get(g.id)
-      if (car.line) continue
-      car.line = timelineFor(g)
-      break
+    if (lit !== live.lit) {
+      live.lit = lit
+      for (let i = 0; i < live.lamps.length; i++) live.lamps[i].classList.toggle("on", i < lit)
     }
-    const placed = []
-    const rows = state.race.grid.map((g) => {
-      const c = live.snap?.cars.find((x) => x.id === g.id)
-      const car = live.cars.get(g.id)
-      const target = !c ? -g.slot * GRID_GAP_M : c.f !== null ? RACE_M : Math.min(RACE_M, c.d + c.v * Math.min(1, c.m === "d" ? age + Math.max(0, live.snap.t - (c.at ?? live.snap.t)) : age))
-      const was = car.shown
-      car.shown = Math.abs(target - car.shown) > 80 ? target : car.shown + (target - car.shown) * 0.2
-      const side = c && c.l !== undefined ? c.l : car.line && t > 0 ? lateralAt(car.line, timeAt(car.line, car.shown)) : car.lat
-      const before = car.lat
-      car.lat += (side - car.lat) * 0.2
-      const yaw = car.shown - was > 0.05 ? Math.max(-0.5, Math.min(0.5, (car.lat - before) / (car.shown - was))) : 0
-      const p = pointAt(car.shown, car.lat * LAT_ON_MAP * TRACK.scale)
-      const crashed = Boolean(c?.x)
-      car.x = p.x
-      car.y = p.y
-      /* A crashed car turns on the spot and smokes; otherwise it points along the road, and across it as it moves over. */
-      const turn = crashed ? (now / 4) % 360 : ((p.heading - yaw) * 180) / Math.PI
-      car.node.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`)
-      car.body.setAttribute("transform", `rotate(${turn.toFixed(1)}) scale(${CAR_ON_MAP})`)
-      car.ring.classList.toggle("hidden", !(c && c.m === "d"))
-      car.smoke.classList.toggle("hidden", !crashed)
-      placed.push(car)
-      return { id: g.id, d: car.shown, v: c?.v || 0, f: c?.f ?? null, m: c?.m || "a", x: crashed, g }
-    })
-    placeLabels(placed)
-    const order = runningOrder(rows)
-    const leader = order[0]
-    setText(live.lapLabel, t < 0 ? "Lights…" : leader.f !== null ? "Chequered flag" : `Lap ${leader.lap} / ${RACE_LAPS}`)
-    setText(lapBox, t < 0 ? "GRID" : `LAP ${leader.lap}/${RACE_LAPS}`)
-    const key = order.map((c) => `${c.id}:${c.lap}:${c.f ?? Math.round((leader.d - c.d) / 8)}:${c.m}:${c.x ? 1 : 0}`).join("|")
-    if (key !== live.towerKey) {
-      live.towerKey = key
-      live.tower.replaceChildren(...order.map((c, i) => {
-        const gap = c.f !== null ? raceTime(c.f) : i === 0 ? "Leader" : `+${((leader.d - c.d) / Math.max(25, leader.v || c.v)).toFixed(1)} s`
-        return el("div", { "data-team": c.id, "data-mode": c.g.npc ? "n" : c.m, class: `${c.x ? "crashed" : ""}${c.g.npc ? " npc" : ""}`.trim() }, el("span", {}, i + 1), el("i", { style: `background:${c.g.color}` }), el("span", { class: "tname" }, el("b", {}, c.g.name), el("small", {}, c.g.npc ? `computer car ${c.g.number}` : c.x ? "CRASH: back on the track in a moment" : c.m === "d" ? "driver" : "autopilot")), miniBars(c.g.car), el("span", { class: "tlap" }, c.f !== null ? "🏁" : `L${c.lap}`), el("span", { class: "tgap" }, gap))
-      }))
+    const go = t >= 0 && t < 1.5
+    if (go !== live.go) {
+      live.go = go
+      live.lights.classList.toggle("go", go)
+    }
+    const out = t >= 1.5
+    if (out !== live.out) {
+      live.out = out
+      live.lights.classList.toggle("hidden", out)
+    }
+    /* A car on autopilot is where its own run puts it across the road: worked out one car a frame. */
+    nextLine(live.field, null)
+    placeField(live.field, t, now, feed.snap, frameS, null, false)
+    scene.now = now
+    scene.frameS = frameS
+    scene.t = t
+    scene.cars = live.field.cars
+    live.renderer.draw(scene)
+    /* The tower and the lap counter: a few times a second. */
+    if (stamp - live.towerAt >= TOWER_MS) {
+      live.towerAt = stamp
+      const order = runningOrder(live.field.cars)
+      const leader = order[0]
+      setText(live.lapLabel, t < 0 ? "Lights…" : leader.f !== null ? "Chequered flag" : `Lap ${leader.lap} / ${RACE_LAPS}`)
+      setText(lapBox, t < 0 ? "GRID" : `LAP ${leader.lap}/${RACE_LAPS}`)
+      live.tower.update(order)
     }
   } catch (err) {
     console.error("[podium] live race frame", err)

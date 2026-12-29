@@ -6,20 +6,20 @@ import { boardFor, allBoards } from "../public/js/model.js"
 import { sceneLabels } from "../public/js/scene.js"
 import * as C from "../public/js/catalog.js"
 import { DEFAULT_PINS } from "../server.mjs"
-import { SERVER_FILES, serverSource } from "./helpers/sources.js"
-import { COMPUTER_CARS } from "../public/js/raceday.js"
+import { SERVER_FILES, serverSource, driverSource, projectorSource } from "./helpers/sources.js"
+import { COMPUTER_CARS } from "../public/js/race/raceday.js"
 
 const root = new URL("../", import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), "utf8")
-const publicFiles = () => [
-  ...readdirSync(new URL("public/js/", root)).map((f) => `public/js/${f}`),
-  ...readdirSync(new URL("public/", root)).filter((f) => f.endsWith(".html")).map((f) => `public/${f}`),
-  "public/css/app.css", ...SERVER_FILES, "README.md",
-]
-
 /** Every file below a folder, as paths from the repo root. */
 const filesUnder = (folder) => readdirSync(new URL(folder, root), { withFileTypes: true })
   .flatMap((entry) => entry.isDirectory() ? filesUnder(`${folder}${entry.name}/`) : [`${folder}${entry.name}`])
+
+const publicFiles = () => [
+  ...filesUnder("public/js/"),
+  ...readdirSync(new URL("public/", root)).filter((f) => f.endsWith(".html")).map((f) => `public/${f}`),
+  "public/css/app.css", ...SERVER_FILES, "README.md",
+]
 
 const RETIRED_BRAND = new RegExp(["F", "L", "U", "X"].join(""), "i")
 
@@ -82,9 +82,15 @@ test("the host PIN is hidden from every view: in no file under public/, once in 
 })
 
 test("dead modules are gone", () => {
-  const js = readdirSync(new URL("public/js/", root))
+  const js = filesUnder("public/js/").map((file) => file.slice("public/js/".length))
   for (const gone of ["architect.js", "tokenomics.js", "decisioncopy.js", "sim.js", "approval.js", "plan.js", "plandata.js", "summary.js", "demo.js", "race.js"]) assert.ok(!js.includes(gone), `${gone} should be removed`)
-  for (const file of js) for (const [, path] of read(`public/js/${file}`).matchAll(/from "(?:\/js|\.)\/([\w.]+)"/g)) assert.ok(js.includes(path), `${file} imports ${path}, which does not exist`)
+  for (const file of js) {
+    for (const [, fixed, lazy] of read(`public/js/${file}`).matchAll(/^(?:import|export)\b[^\n]*\bfrom "([^"]+)"|\bimport\("(\/js\/[^"]+)"\)/gm)) {
+      const path = fixed || lazy
+      const found = path.startsWith("/js/") ? path.slice(4) : new URL(path, `file:///${file}`).pathname.slice(1)
+      assert.ok(js.includes(found), `${file} imports ${path}, which does not exist`)
+    }
+  }
 })
 
 test("phases come from the shared state", () => {
@@ -117,25 +123,25 @@ test("the driver's page: arrow keys and thumb pads, no scrolling or zooming, the
   assert.match(css, /\.pad \{[^}]*touch-action: none;[^}]*user-select: none;/, "and so do the thumb pads")
   assert.match(css, /body\.touch-drive \.pad \{ display: flex; \}/, "the pads show on a touch screen only")
   assert.match(css, /body\.driving \{[^}]*overflow: hidden;[^}]*position: fixed;/, "and the page under it cannot scroll")
-  const drive = read("public/js/drive.js")
-  for (const name of ["carSetup", "createCar", "step", "autopilot", "brakeCue"]) assert.match(drive, new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from "/js/physics.js"`), `the driver's browser runs the shared ${name}`)
+  const drive = driverSource()
+  for (const name of ["carSetup", "createCar", "step", "autopilot", "brakeCue"]) assert.match(drive, new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from "/js/race/physics.js"`), `the driver's browser runs the shared ${name}`)
   /* Up, down, left and right; W, A, S, D; and Space still accelerates. */
   assert.match(drive, /go: \["ArrowUp", "KeyW", "Space"\], brake: \["ArrowDown", "KeyS"\], left: \["ArrowLeft", "KeyA"\], right: \["ArrowRight", "KeyD"\]/)
   assert.match(drive, /keysDown\.add\(e\.code\)\n\s+\/\* The arrow keys and Space drive the car: they never scroll the page\. \*\/\n\s+e\.preventDefault\(\)/)
   assert.ok(/pointerdown/.test(drive) && /pointermove/.test(drive) && /pointercancel/.test(drive), "thumbs are followed by pointer, so two can be down at once")
   for (const type of ["touchmove", "gesturestart", "contextmenu", "selectstart"]) assert.ok(drive.includes(`"${type}"`), `${type} is stopped while driving`)
   assert.match(drive, /matchMedia\("\(prefers-reduced-motion: reduce\)"\)/, "camera shake, the spin and the flash respect reduced motion")
-  assert.ok(!/AudioContext|new Audio\(|\.play\(\)/.test(drive + read("public/js/raceview.js")), "no sound: nothing can surprise the room")
-  assert.ok(!/WebSocket|EventSource/.test(drive + read("public/js/raceview.js") + serverSource()), "plain HTTP requests only")
-  assert.ok(!/Math\.random/.test(read("public/js/physics.js") + read("public/js/car.js") + read("public/js/raceday.js") + read("public/js/track.js")), "nothing in the race is random")
+  assert.ok(!/AudioContext|new Audio\(|\.play\(\)/.test(drive + projectorSource()), "no sound: nothing can surprise the room")
+  assert.ok(!/WebSocket|EventSource/.test(drive + projectorSource() + serverSource()), "plain HTTP requests only")
+  assert.ok(!/Math\.random/.test(read("public/js/race/physics.js") + read("public/js/car.js") + read("public/js/race/raceday.js") + read("public/js/race/track.js")), "nothing in the race is random")
   const server = read("server/race.mjs")
-  assert.match(server, /import \{ buildGrid, timelineFor, carAt, reportProblem, raceOver, classify, [A-Z_, ]+\} from "\.\.\/public\/js\/raceday\.js"/, "the server judges the race with the same modules")
+  assert.match(server, /import \{ buildGrid, timelineFor, carAt, reportProblem, raceOver, classify, [A-Z_, ]+\} from "\.\.\/public\/js\/race\/raceday\.js"/, "the server judges the race with the same modules")
 
   /* One drawing of the car, in code, for every screen: no image files, no real team. */
   const car = read("public/js/f1car.js")
   for (const part of ["nose", "front wing", "endplates", "wheels", "sidepods", "cockpit", "halo", "helmet", "engine cover", "rear wing"]) assert.ok(car.toLowerCase().includes(part), `the car has its ${part}`)
   assert.ok(!/\.(png|jpg|jpeg|gif|webp|svg)["'`]/.test(car) && !/<img|new Image/.test(car), "drawn in code: no image files")
-  assert.ok(!/ferrari|mercedes|red bull|mclaren|williams|alpine|aston|haas|sauber|audi|cadillac/i.test(car + read("public/js/raceday.js")), "no real team is named")
+  assert.ok(!/ferrari|mercedes|red bull|mclaren|williams|alpine|aston|haas|sauber|audi|cadillac/i.test(car + read("public/js/race/raceday.js")), "no real team is named")
   for (const file of ["drive.js", "raceview.js", "station.js", "podium.js", "readoutview.js", "host.js"]) assert.match(read(`public/js/${file}`), /from "(\/js|\.)\/f1car\.js"/, `${file} draws the same car`)
   /* The README says how to drive, in the quick start and in the race's own section. */
   const readme = read("README.md")

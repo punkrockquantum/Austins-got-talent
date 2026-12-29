@@ -13,7 +13,7 @@ import { carIcon, carMark } from "/js/f1car.js"
 import { phaseOf, phaseInfo, phaseRemainingMs } from "/js/session.js"
 import { briefView } from "/js/briefview.js"
 import { raceTime } from "/js/report.js"
-import { teamsOnly, beatLine, computerCount } from "/js/raceday.js"
+import { teamsOnly, beatLine, computerCount } from "/js/results.js"
 import { linkWords } from "/js/linkwords.js"
 import { el, clock, post, login, logout, session, watchState, gameClock, installErrorLogging, instructionsButton, confirmDialog, button, teamChip, WORDS, patchSlot, replaceKeepingScroll, setText, mainHostOf } from "/js/ui.js"
 

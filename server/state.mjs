@@ -7,7 +7,7 @@
 import { randomUUID, randomBytes } from "node:crypto"
 import { STATIONS, TEAM_COLORS, BUDGET_LEVELS, DEFAULT_BUDGET, MAX_TEAMS, TEAM_NAME_MAX, RECENT_MAX, validChoice, currentOption, upgrade } from "../public/js/catalog.js"
 import { tableResult, isFinished } from "../public/js/model.js"
-import { GRID_SIZE, COMPUTER_MIN } from "../public/js/raceday.js"
+import { GRID_SIZE, COMPUTER_MIN } from "../public/js/race/raceday.js"
 
 export const STATION_IDS = STATIONS.map((s) => s.id)
 

@@ -4,7 +4,7 @@ import { boardThumb } from "./board.js"
 import { carBars } from "./carview.js"
 import { raceTime } from "./report.js"
 import { secondsText } from "./model.js"
-import { RACE_POINT_MULT } from "./raceday.js"
+import { RACE_POINT_MULT } from "./results.js"
 import { carIcon, carMark } from "./f1car.js"
 
 const ordinal = (n) => (n ? `P${n}` : "—")

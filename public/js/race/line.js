@@ -2,7 +2,7 @@
  * The racing line round the circuit: the lateral position (metres from the centreline, positive to
  * the driver's left) at each of the lap's points. Data, worked out by computeRacingLine() in track.js;
  * tests/race.test.js checks that this file and that function agree. To make it again:
- *   node -e 'import("./public/js/track.js").then((t) => console.log(JSON.stringify(t.computeRacingLine())))'
+ *   node -e 'import("./public/js/race/track.js").then((t) => console.log(JSON.stringify(t.computeRacingLine())))'
  */
 export const RACING_LINE = [
   -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.1, -4.07, -4.01, -3.9,

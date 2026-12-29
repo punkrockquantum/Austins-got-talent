@@ -10,9 +10,10 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
-import { LAP_M } from "../public/js/track.js"
-import { BASE, DT, ASLEEP_S, RACE_M, GRID_GAP_M, carSetup, createCar, step, autopilot, perfect, keepUp, contactWith } from "../public/js/physics.js"
-import { timelineFor, reportProblem, clockSync } from "../public/js/raceday.js"
+import { LAP_M } from "../public/js/race/track.js"
+import { BASE, DT, ASLEEP_S, RACE_M, GRID_GAP_M, carSetup, createCar, step, autopilot, perfect, keepUp, contactWith } from "../public/js/race/physics.js"
+import { timelineFor, reportProblem, clockSync } from "../public/js/race/raceday.js"
+import { driverSource } from "./helpers/sources.js"
 
 const standard = carSetup()
 const hands = (throttle = 0, brake = 0, steer = 0, assist = 0.6) => ({ throttle, brake, steer, assist })
@@ -260,7 +261,7 @@ test("the game's clock on a slow device: a late answer never sets it back, and a
 })
 
 test("the driver's page steps its car through keepUp, in practice and in the race, and caps a frame only at a sleeping page", async () => {
-  const source = await readFile(new URL("../public/js/drive.js", import.meta.url), "utf8")
+  const source = driverSource()
   assert.match(source, /keepUp\(mine, practiceT, practiceStep\)/, "practice")
   assert.match(source, /keepUp\(mine, t, driveStep\)/, "the race")
   assert.match(source, /const elapsed = Math\.min\(ASLEEP_S, Math\.max\(0, \(stamp - lastFrame\) \/ 1000\)\)/, "a frame counts for as long as it took")

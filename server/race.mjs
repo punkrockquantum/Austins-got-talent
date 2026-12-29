@@ -5,8 +5,8 @@
  * between requests.
  */
 import { randomBytes, createHash } from "node:crypto"
-import { buildGrid, timelineFor, carAt, reportProblem, raceOver, classify, START_LEAD_MS, DROP_S } from "../public/js/raceday.js"
-import { RACE_M as RACE_DISTANCE } from "../public/js/physics.js"
+import { buildGrid, timelineFor, carAt, reportProblem, raceOver, classify, START_LEAD_MS, DROP_S } from "../public/js/race/raceday.js"
+import { RACE_M as RACE_DISTANCE } from "../public/js/race/physics.js"
 import { playOpen } from "../public/js/session.js"
 import { send } from "./http.mjs"
 import { sameSecret } from "./guard.mjs"
