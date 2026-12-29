@@ -16,11 +16,14 @@
  *
  * Renderers are loaded only by the page that needs them, when it needs them: a page that is still
  * in its lobby has downloaded none. `chase2d` is the driver's view from above and behind, on a
- * canvas; `map` is the projector's circuit from above, in SVG.
+ * canvas; `map` is the projector's circuit from above, in SVG; `world3d` is the race in three
+ * dimensions for either page (WebGL2, with three.js from /vendor), asked for through picture.js,
+ * which puts the flat view back whenever it cannot draw.
  */
 export const RENDERERS = {
   chase2d: () => import("/js/race/render2d.js"),
   map: () => import("/js/race/rendermap.js"),
+  world3d: () => import("/js/race/render3d.js"),
 }
 
 const loading = new Map()
