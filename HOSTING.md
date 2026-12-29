@@ -115,11 +115,20 @@ first (section 2, step 2), so the account has its `workers.dev` subdomain.
 | Landing page (the four tables) | `https://<your-address>/` |
 | A table iPad | `https://<your-address>/station.html?station=network` (or `oem`, `dc`, `compute`) |
 | Team hub (any device) | `https://<your-address>/station.html` |
-| A driver's phone | `https://<your-address>/drive.html` |
+| A team's iPad, to drive | `https://<your-address>/drive` (the Projector shows it as a QR code) |
 | Host controls, and each Solutions Architect's view | `https://<your-address>/host.html` |
 | Projector | `https://<your-address>/race.html` |
 
 Cloudflare shortens page addresses by itself (`/station.html` becomes `/station`); both forms work.
+
+**Race with iPads on the hosted game.** This is the simplest room: the hosted game is an address
+every iPad can already open, over HTTPS, so there is no laptop to open to the room, no firewall
+prompt and no VPN to think about, and the driver's page can keep the iPad's screen awake (the
+Screen Wake Lock needs HTTPS). The Projector's lobby shows the hosted address as one QR code with
+`<your-address>/drive` beside it; each team taps **Drive** on its hub or scans the code and taps
+its team, and the lobby and Host controls show which teams have an iPad in the seat. The README's
+**Race with iPads** block (at the top) has the steps for the organiser and for each team; the
+parts about the laptop's network do not apply here.
 
 **Anyone who has the address can open the game and add a team.** Everything a team must not do (the
 timer, the race, restart, renaming or removing teams, upgrades) is behind the host PIN
@@ -199,11 +208,15 @@ after five minutes every 5 seconds, after twenty minutes every 30 seconds. Any c
 that screen, puts it back to once a second. Fifteen screens left open on an idle game all day use
 about 43,000 requests; the same screens in constant play would reach 100,000 in under two hours.
 
-**The race.** For about two and a quarter minutes (eight seconds of lights, three laps, and up to
-twenty seconds for the last cars) each driver's phone sends its car's position four times a second,
-and the projector and anyone watching read the live race about three times a second. With ten
-drivers, a projector and a few spectators that is about 8,000 requests, each a fraction of a
-millisecond of computing. The live race is kept in the game's memory, not in storage: if Cloudflare
+**The race.** For about two and a half minutes (a grid walk of 1.2 seconds a team, eight seconds
+of lights, three laps, and up to twenty seconds for the last cars) each team's iPad sends its
+car's position four times a second, and the projector and anyone watching read the live race about
+three times a second. With ten drivers, a projector and a few spectators that is about 8,000
+requests, each a fraction of a millisecond of computing. **Measured** (`tests/raceday.test.js`, a
+ten-iPad race through this adapter with slow, irregular, sleeping and reversing devices, the
+projector, and ten hubs polling): 5,530 requests in a 125-second race, 44 a second (3,894 reports,
+409 live reads, 1,227 state polls), about 0.15 ms of computing a request on average and under
+0.1 ms typically, and no honest driver's report refused. The live race is kept in the game's memory, not in storage: if Cloudflare
 restarted the game mid-race, the cars would carry on from the saved grid and the clock, on
 autopilot until their drivers' next reports arrive. The computer cars that fill the grid to twelve
 add no requests: nobody reports for them. Each is where its own run puts it, and its run follows

@@ -10,7 +10,8 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
 2. **Install** Node.js: open **[nodejs.org](https://nodejs.org)**, download the **LTS** installer, run
    it and accept the default options. That is the only thing to install (there is no `npm install`).
 3. **Run** it: in the `Podium-main` folder, double-click **`start.command`** on a Mac or
-   **`start.bat`** on Windows. A window opens, then the game opens in your browser by itself.
+   **`start.bat`** on Windows. A window opens and asks **Who is playing?** Type **1** (this computer
+   only) or **2** (the room: iPads join), then Enter. The game opens in your browser by itself.
 
 **The first time, the computer may refuse**, because the file came from the internet:
 
@@ -27,17 +28,16 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
 - **Teams** play in the page that opened (`http://localhost:8080/`): tap your table, add your team,
   then **read the brief, talk to your Solutions Architect, choose, confirm** ("Are you sure?" comes
   before every lock). If the pill says `Main host not reachable`, carry on: it catches up by itself.
-- **The race:** one of each team drives, with the arrow keys on a laptop or two thumbs on a phone.
+- **The race:** one iPad per team, two thumbs (or a laptop's arrow keys): [Race with iPads](#race-with-ipads).
 - **The host and the big screen:** **Host controls** and **Projector** are links at the bottom of
   that first page. On linked computers the event is run from the main host, and the page links to
   the main host's as well. Host controls asks for [the host PIN](#the-host-pin).
 - **One version everywhere:** before an event, download the ZIP again on every computer and
-  redeploy the main host. This version renamed two settings and added the team budget rule; a game
-  saved by the previous one still loads and is scored by the new rule.
+  redeploy the main host. This version changed the budget rule and what the race sends: old and new
+  copies cannot share an event. A game saved by an older version still loads, under the new rules.
 - **To stop**, close the window. The game is saved: starting again carries on where it was.
-- **Linking, for the organiser:** put the main host's address on one line in `main-host.txt` in the
-  Podium folder (on GitHub, so that every download is linked), or type it on each computer under
-  **Host controls → Main host** ([more](#linked-games-several-computers-one-event)).
+- **Linking, for the organiser:** put the main host's address in `main-host.txt` (on GitHub, so every
+  download is linked) or under **Host controls → Main host** ([more](#linked-games-several-computers-one-event)).
 
 **If it does not start**
 
@@ -47,6 +47,42 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
   inside the ZIP. Unzip first (step 1) and run it from the `Podium-main` folder.
 
 Everything below is reference: how the game works, the screens, the rules and the code.
+
+## Race with iPads
+
+One iPad per team, all in the same race, on the room's projector. iPads cannot run the game: they
+open the address of the computer that does.
+
+**The organiser**
+
+1. Put the laptop that runs the game and the iPads on **the same Wi-Fi**. Start the game and answer
+   **2** (the room). That opens the game to that network and nothing wider: anyone on it can open
+   the pages while the window is open, and Host controls still need the host PIN.
+2. **The first time**, the laptop may ask whether to allow incoming connections for Node (Mac:
+   **Allow**. Windows: tick **Private networks** → **Allow access**). Allow it, or no iPad connects.
+3. Put **Projector** on the big screen. Under **The grid** it shows one large QR code, a short
+   address such as `192.168.1.20:8080/drive`, and each team's seat: *No iPad yet*, *iPad ready*,
+   *Practising*.
+4. **Start race** when the room is ready. The projector walks the grid, team by team, then five red
+   lights. A team with no iPad races on autopilot, and its iPad can still take the wheel later.
+5. **An iPad died?** Host controls → **Race** → **Free seat**, at any time, mid-race included: the
+   autopilot has the car at once, and the next iPad to tap that team drives on.
+6. **The address does not open on an iPad?** Host controls → **iPads and the room** says which
+   address is given out and why, lists the computer's other addresses (a VPN or a second network
+   adds some) with **Use this one**, and takes an address you type. Then: VPN off, iPads off any
+   guest Wi-Fi, Node allowed through the firewall. *Started for this computer only* means: close
+   the window, start again, answer 2; nothing is lost. More in
+   [section 8](#8-running-an-event).
+
+**Each team**
+
+1. Tap **Drive** on the team hub. Or scan the projector's QR code (or type the short address) and
+   tap your team. That iPad has the car; a second device for the same team is told so and watches.
+2. Hold the iPad in landscape: steer with the left thumb, **GO** and **BRAKE** with the right.
+   **Practise while you wait.** An attached keyboard works too (arrow keys).
+3. If the page says it cannot keep the screen awake, set **Auto-Lock** to **Never** for the race.
+4. Reloaded, asleep or off the Wi-Fi for a moment? Open the page again: the seat is still that
+   iPad's, and the autopilot drove the car meanwhile.
 
 ## What Podium is
 
@@ -197,7 +233,7 @@ ladder and the latest results.
 | Landing page | `/` | Everyone: the four tables first, then four lines on how to play, and small links to the team hub, the projector and the host controls. |
 | Table iPad | `/station.html?station=<id>` | Teams. No PIN. Ids: `network`, `oem`, `dc`, `compute`. Once a team is chosen it goes straight to that table. |
 | Team hub | `/station.html` | A team on any device: its hub, and any table from it. |
-| Driver | `/drive.html` (or `/drive.html?team=<id>`) | One member of each team, on the hub's iPad or a phone. No PIN: the first device to take a car's seat holds it. |
+| Driver | `/drive` (or `/drive.html?team=<id>`) | One iPad (or phone, or laptop) per team. No PIN: the first device to take a car's seat holds it, and gets it back by itself after a reload. |
 | Host controls | `/host.html` | The **session host**, or a **Solutions Architect** (the host PIN plus their table). |
 | Projector | `/race.html` | The big screen: phase, countdown, the ladder, the latest results, the grid, the live race, the readouts. |
 | Team readout | `/race.html?team=<id>` | One team's readout. The host controls list every link once the race has run. |
@@ -239,6 +275,13 @@ screen:
   `main-host.txt` set none. On a linked computer the panel leads to the main host's Host controls
   and Projector, and the timer, the race, the teams, the budget level and Restart below are not
   shown: they are the main host's ([Linked games](#linked-games-several-computers-one-event)).
+- **iPads and the room** (on a laptop): the address other devices open, as text and as a QR code,
+  and where it came from (the main host, set by the organiser, this page's own address, or this
+  computer's address on the room's network). With several network addresses the others are listed
+  with **Use this one**, and a field sets the address by hand (`ROOM_ADDRESS` in the environment
+  fixes it). When the game cannot be reached from another device the panel says so and what to do:
+  it was started for this computer only (start it again and answer 2), or the computer is on no
+  network (join the Wi-Fi: no restart needed). See [Race with iPads](#race-with-ipads).
 - **Timer:** **Start timer** (minutes, default 40), **Pause** / **Resume**, add or remove minutes,
   **Reset timer** (section 2).
 - **Race:** the **grid** (every team in ladder order with its car, whether it has entered, whether
@@ -581,9 +624,26 @@ a run-off strip, then the barrier.
   pole;
 - **Latest results**, newest first: "Ru-La-La found 0.31 s at CFD Supercomputer", "Squidward: not
   allowed at OEMs, over the CapEx cap", "Ru-La-La earned an upgrade at Datacenter & Power";
-- **the grid**: every team with its car's four bars, whether it has entered and whether it has a
-  driver, how many computer cars will join them, and the address drivers type on a phone
-  (`<this address>/drive.html`).
+- **the grid**, which is the race lobby: one large QR code and the short address iPads type
+  (`<the room's address>/drive`), "4 of 6 teams with an iPad in the seat", and every team with its
+  car's four bars, whether it has entered, and its seat: **No iPad yet**, **iPad ready** or
+  **Practising**; then how many computer cars will join them. When the game cannot be reached from
+  another device (it was started for this computer only, or the computer is on no network) the
+  lobby says so in place of the code, and what to do.
+
+**The room's address.** A QR code or an address is only shown when another device can open it. The
+pages work it out in this order (`public/js/reach.js`, from what the server says about itself in
+`reach`): the main host, on a computer that is linked to one; the address the organiser set (Host
+controls → **iPads and the room**, or `ROOM_ADDRESS` in the environment); the address the page
+itself was opened at, unless that is `localhost`; and for a page open at `localhost` on the laptop
+that runs the game, that laptop's first address on a network, when it was started for the room.
+The server ranks its addresses (`roomAddresses` in `server/node.mjs`): 192.168.x.x, then 10.x.x.x,
+then 172.16 to 172.31, Wi-Fi and Ethernet adapters first, VPN and virtual adapters (utun, tun, tap,
+WireGuard, Tailscale, ZeroTier, Docker, VMware, VirtualBox, Hyper-V, WSL, bridges; and 100.64/10)
+last; link-local (169.254) and loopback addresses are never offered. It reads them again every few
+seconds, so joining the Wi-Fi after the game has started needs no restart. The address a game
+*listens* on cannot change while it runs, which is why opening a game to the room is a question at
+the start and not a button.
 
 **Entering.** Once a team has finished at least one table, its hub shows **Enter the race**, with
 the car so far. One confirmation ("This locks your car. Tables you have not finished stay on the
@@ -591,14 +651,36 @@ standard setup.") and the team is **On the grid**: the server refuses its furthe
 decide for themselves when they have done as many tables as they can. When the host starts the race,
 any team that has not entered is entered with the car it has, so nobody is left out.
 
-**Driving.** One driver per team, on `/drive.html`: from **Drive** on the hub's iPad, or on a phone
-by scanning the QR code on the hub or the projector (or typing the address shown beside it) and
-tapping the team. The QR code is drawn by a small encoder of our own (`public/js/qr.js`), no library. **Take the wheel** claims the car's seat for that device
-(a random token kept in that browser; other devices for that team watch). The driver can give the
-seat up before the start, and the host can free it. While waiting, the driver can **practise**.
+**Driving: one iPad per team.** The driver's page is `/drive`. An iPad that has its team on the hub
+gets there with one tap on **Drive**, and has the seat as it arrives. Any other device scans the QR
+code on the projector or the hub (or types the address beside it) and taps its team in the list:
+teams whose car already has a device are shown as **Taken**. The QR code is drawn by a small
+encoder of our own (`public/js/qr.js`), no library.
+
+- **The seat belongs to the first device.** It is a random token kept in that browser; the server
+  keeps only its hash. A second device for that team is told "Another device is driving this car.
+  One iPad per team: you will watch." and watches the race from that car.
+- **A reload, a sleep or a drop in the Wi-Fi costs nothing.** The token is still in that browser, so
+  the page has its seat when it is back, and picks the car up where the officials have it: the
+  server's autopilot drove it through the gap.
+- **A replacement iPad.** The host frees a seat at any time, before or during the race (Host
+  controls → Race → **Free seat**). The autopilot has the car at once; the next device to tap that
+  team (or **Take the wheel** on a page that is watching it) drives on from where the car is. A
+  team with no iPad at the start runs on its autopilot the same way, and can be taken over late.
+- The driver can give the seat up before the start. While waiting, the driver can **practise**, and
+  the projector's lobby and Host controls show that team as Practising.
+- **On an iPad** the page keeps the screen awake during practice and the race where the browser
+  allows it (the Screen Wake Lock needs an `https://` address, so the hosted game can and a laptop
+  at `http://192.168…` cannot; the page then says to set Auto-Lock to Never). Held in portrait it
+  suggests landscape, and in Safari it suggests **Add to Home Screen** for a full screen (before
+  taking the wheel: a Home Screen page keeps its own storage, so its own seat). The thumb pads are
+  larger on a tablet and sit clear of the screen edges, where a back-swipe starts; nothing on the
+  driving view scrolls, bounces, zooms on a double tap, selects or opens a callout menu. An
+  attached keyboard drives with the arrow keys.
 
 - **On a keyboard:** **Up** accelerates, **Down** brakes (and, held from a standstill, backs the car
-  up, so it can get out of a barrier), **Left** and **Right** steer. **W A S D** do the same, and
+  up, so it can get out of a barrier; the room sees the car backing up, still with its driver),
+  **Left** and **Right** steer. **W A S D** do the same, and
   **Space** accelerates. The keys drive the car and never scroll the page.
 - **On a touch screen:** a steering pad under the left thumb (slide left and right), and **GO** over
   **BRAKE** under the right thumb (slide down from one to the other). Both thumbs work at once, in
@@ -688,7 +770,10 @@ alone; the server referees progress, not contact.
   projector shows a crash from contact as it shows any other.
 
 **The race.** The host taps **Start race** (or the projector's Start race with the race password).
-Eight seconds later, after five red lights, it is lights out. A car held by an FIA start penalty
+First **the grid walk**, so the room knows which car is whose: each team's car in turn (1.2
+seconds each, in grid order) with its grid place, its drawing in the team's colour, its name and
+whether an iPad is driving it, a ring round that car on the circuit and its row lit in the tower.
+Then eight seconds with the five red lights, and it is lights out. A car held by an FIA start penalty
 waits its seconds. The projector shows the circuit from above with every car moving live in its
 team colour (a white ring means a driver is at the wheel; the computer cars are grey), each with its
 name on a plate that is kept clear of the other plates, the lights, and a timing tower with every
@@ -716,7 +801,9 @@ computer car needs no reports: it is where its own run puts it, and each screen 
 for itself from the saved grid. The server works the runs out once per race, two cars per request,
 and keeps them in memory; if it loses them (a restart, a cloud host waking) it works them out again
 the same way. The server keeps the official clock and
-checks every report: the seat's token, a car on the grid, forward progress, and a ceiling on how far
+checks every report: the seat's token, a car on the grid, progress that goes back no faster than
+a car can reverse (a driver backing out of a barrier is reported where the car really is, and stays
+its driver on every screen), and a ceiling on how far
 that car could possibly have got (its autopilot run played 10% faster, plus 25 m; a perfect drive
 is about 6% faster). The position across the road and the crash are bounded and optional: the
 server referees progress, not contact, and a crash costs only the driver who reports it. Because every
@@ -761,19 +848,45 @@ Tap a team, or What we learned, in the chooser to hold it.
 
 **On one computer.** [Run it on the day](#run-it-on-the-day), at the top of this page: double-click
 `start.command` (Mac) or `start.bat` (Windows). Each finds Node (the Mac one also looks in nvm),
-checks it is version 18 or newer, starts Podium on this computer only and opens
-`http://localhost:8080/`; if Podium is already running it just opens the browser. Both set
+checks it is version 18 or newer, asks **Who is playing?** (1, this computer only; 2, the room),
+starts Podium and opens `http://localhost:8080/`; if Podium is already running it just opens the
+browser. The answer is kept in `data/room-mode.txt`, so Enter alone repeats it next time. The
+question is the game's own (`PODIUM_ASK=1`, which the launchers set) and is only asked in a window
+someone can type in: the background service and `npm start` never ask. Both set
 `NODE_USE_SYSTEM_CA=1`, so Node trusts the certificates the computer trusts (an office network that
 inspects HTTPS re-signs them). From a terminal: `npm start`.
 
-**On Wi-Fi for iPads.**
+**On Wi-Fi for iPads.** Answer **2** to the launcher's question, or from a terminal:
 
 ```bash
 npm run start:lan            # the host PIN is the default unless HOST_PIN is set (section 3)
+ROOM_ADDRESS=http://podium-laptop.venue.example:8080 npm run start:lan   # when the venue gave this computer a name
 ```
 
-The line starting `iPads` gives the room address, for example `http://192.168.1.20:8080/`. Every
-device must be on the same network. If the background service (section 9) is running, stop it first:
+**What opening to the room means.** Started for this computer only, the game listens on
+`127.0.0.1`: no other device can connect, whatever the firewall says. Started for the room it
+listens on every network the computer has joined (`0.0.0.0`), so any device on the same Wi-Fi (or
+on a VPN the computer is connected to) can open the pages, add a team and play, for as long as the
+window is open. Host controls, the Solutions Architects' view and starting the race still need
+their PINs, with the same lock-out after wrong ones. It is plain HTTP on a local network: use a
+network you trust, set your own `HOST_PIN` if the default is known to the room, and answer 1 again
+afterwards. Nothing is opened to the internet.
+
+The window lists the addresses it found, the room's first, for example:
+
+```text
+[podium] iPads        http://192.168.1.20:8080/
+[podium]   or         http://10.8.0.3:8080/   (utun4: a VPN or virtual adapter, unlikely to be the room's network)
+```
+
+The Projector and Host controls give out the first one (or the one you pick or type in Host
+controls → **iPads and the room**) even though their own page is open at `localhost`. Every
+device must be on the same network. On a corporate laptop expect three things: **a firewall
+prompt** the first time (allow it; if policy does not let you, use the hosted game as the main
+host instead, [HOSTING.md](HOSTING.md)); **a VPN** that either adds an address iPads cannot reach
+or blocks local connections altogether (switch it off for the session); and **guest Wi-Fi** that
+keeps devices apart (use a network that does not, or a phone hotspot that both the laptop and the
+iPads join). If the background service (section 9) is running, stop it first:
 `launchctl bootout gui/$(id -u)/com.podium.server`.
 
 Lock each iPad to its table page with **Guided Access** (Settings → Accessibility → Guided Access,
@@ -782,7 +895,8 @@ then triple-click the side button).
 **On the day.** There is no setup step. Open each iPad on its table page and the projector on
 `/race.html`; teams add themselves as they sit down. Each Solutions Architect opens `/host.html` on
 their own phone and signs in with their table. Start the timer if you want one. Towards the end,
-tell the teams to enter the race from their hub and to pick a driver; start the race when the room
+tell the teams to enter the race from their hub and tap **Drive** on their iPad; the projector's
+lobby shows which teams have an iPad in the seat; start the race when the room
 is ready.
 
 ### Linked games: several computers, one event
@@ -933,7 +1047,13 @@ migrate on load:** teams, their choices and the timer are kept; a table whose th
 choice counts as finished, whatever its old review status; queues, pitches, availability, reviews,
 attempts, "last time" picks and read-brief flags are dropped; and a race saved by an older version
 cannot be shown by this one, so it is cleared exactly as **Clear the race** would (play reopens,
-untimed, and the race can be run again). A race in today's format is kept, in progress or finished. Saves from the old six-table game load into the four-table
+untimed, and the race can be run again). A race in today's format is kept, in progress or finished.
+**What this version changed in the saved and synced shapes:** the state gained `room` and a seat
+may carry `practising` (an older save has neither and loads as it is); a browser is sent `reach`;
+lights out now follows a grid walk, so the start is later than an older page expects; seats can be
+claimed and freed during the race; and a driver's reports may go backwards. A linked laptop or a
+driver's page from the previous version would disagree with this one about all of that, which is
+why every computer and the main host must run the same version at an event. Saves from the old six-table game load into the four-table
 game, keeping only valid choices.
 
 **Public tunnel for testing.** A Cloudflare Quick Tunnel gives a temporary HTTPS address with no
@@ -1022,6 +1142,7 @@ server.mjs               the entry point: createApp() and its handle(req, res), 
 server/http.mjs          answering a request: JSON, the safe headers, whose word to take for a visitor's address
 server/state.mjs         the saved game: a blank one, reading an old one (migrations), the race format
 server/guard.mjs         the PINs (constant-time), the lock-out after wrong ones, the other rate limits
+server/reach.mjs         how the room reaches this game: what the server says about itself (hosted, open to the room, this computer only), the organiser's address
 server/rules.mjs         teams, locking a dial, finishing a table, upgrades, the timer
 server/race.mjs          the grid, the seats, the live race from the drivers' reports, the classification
 server/sync.mjs          linked games, both sides: the changes a laptop keeps, the batch a main host takes
@@ -1122,7 +1243,9 @@ holds the line: a download budget per page, no race code on a table page, the pr
 heaviest request.
 
 **The state.** `{ id, version, settings: { budget, stations }, clock, readout, teams, teamSeq, race,
-recent, seats, sync }`. `sync` is the bookkeeping for linked games and is never sent to a browser:
+recent, seats, room, sync }`. `room` is `{ address }`, the address the organiser set for the room
+(empty for none); a browser is sent `reach` instead (the routes table, below). A seat is
+`{ hash, at, practising? }`. `sync` is the bookkeeping for linked games and is never sent to a browser:
 `{ host, via, game, full, queue, moved, notes, refs, gone }` (the address typed into Host controls
 and the one the link was last made through; the main host's game this computer is in step with;
 whether everything is still to be sent; the changes waiting; teams that turned out to be another
@@ -1158,19 +1281,20 @@ address to listen on and `TRUST_PROXY` names the proxy whose header gives the cl
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/state`, `GET /api/health` | Read the game; health includes the phase. |
+| `GET /api/state`, `GET /api/health` | Read the game; health includes the phase. The state carries `reach`: `{ mode: "hosted" \| "room" \| "local", urls, set, fixed }`, how other devices reach this game (`urls` are this computer's addresses on its networks, the likeliest first; `set` is the organiser's). |
 | `POST /api/login` | `{pin, station?}` → `{role: "host" \| "architect", station?}`. With a table it signs in that table's SA; without one, the host. |
 | `POST /api/teams` | No PIN. `{name}` → `201 {team}`: a team adds itself. `400` for an empty or over-long name, `409` for a duplicate name, a full game (10 teams) or once time is up or the race has run, `429` past 30 new teams per address in ten minutes. |
 | `POST /api/teams/<id>/choices` | No PIN. `{station, choices: {dial: setting}}` locks one dial at a time. Refused (`409`) for a dial already locked, a finished table, or once time is up or the race has run. The third lock finishes the table: the answer carries `finished`. |
 | `POST /api/architect/upgrade` | `{station, team, upgrade, by?}`: add one upgrade. `409` unless the table is finished, in the zone and not upgraded yet, or once the race has started. |
 | `POST /api/host/timer` | `{action: start \| pause \| resume \| add \| reset, minutes?}`. `start` takes 1–120 whole minutes (default 40); `add` takes whole minutes, negative to remove; `reset` returns to no timer. Refused once the race has run. |
 | `POST /api/teams/<id>/enter` | No PIN. Enter the race: locks the team's car. `409` with no finished table, or once the race has started. |
-| `POST /api/teams/<id>/seat` | No PIN. `{action: "claim"}` → `{token}` for the first device (`409` if another holds it); `{action: "release", token}` gives it up. `409` from lights out. |
-| `POST /api/host/seat` | `{team}`: the host frees a seat before lights out. |
-| `POST /api/host/race` | Start the race on the host PIN. Ends play, enters every team, saves the grid; lights out is 8 seconds later. |
+| `POST /api/teams/<id>/seat` | No PIN. `{action: "claim"}` → `{token}` for the first device (`409` if another holds it), before or during the race; `{action: "release", token}` gives it up (before the start); `{action: "practice", token, on}` says whether that device is practising. `409` once the race is classified. |
+| `POST /api/host/seat` | `{team}`: the host frees a seat, before or during the race. `409` once the race is classified. |
+| `POST /api/host/room` | `{address}`: the address the room is given for this game, or `""` to let the game find one. `400` for an address that is not an http(s) origin; `409` where `ROOM_ADDRESS` sets it. |
+| `POST /api/host/race` | Start the race on the host PIN. Ends play, enters every team, saves the grid; lights out follows the grid walk (1.2 seconds a team) and 8 seconds of lights. |
 | `POST /api/race/run` | Start the race from the projector: `{password}`, where `password` is the race password. |
 | `GET /api/race/live` | The live race: `{ now, on, done, startsAt, cars: [{ id, d, v, f, m, l?, x? }] }` (distance, speed, finishing time, `d`river or `a`utopilot; for a driven car `l`, metres across the road, and `x: 1` while it is crashed). Never saved, never moves `version`. |
-| `POST /api/race/report` | No PIN; the seat's token. `{team, token, d, v, ft?, l?, x?}`: the driver's distance and speed, the finishing time once finished, and optionally where the car is across the road (within the barriers) and whether it has crashed (0 or 1). Answers the live race. `403` without the seat, `422` for a report the car could not have made, `409` when no race is running. A page that sends only `d` and `v` still races. |
+| `POST /api/race/report` | No PIN; the seat's token. `{team, token, d, v, ft?, l?, x?}`: the driver's distance and speed, the finishing time once finished, and optionally where the car is across the road (within the barriers) and whether it has crashed (0 or 1). `d` may go back and `v` may be negative, as fast as a car reverses and no faster. Answers the live race. `403` without the seat, `422` for a report the car could not have made, `409` when no race is running. A page that sends only `d` and `v` still races. |
 | `POST /api/host/readout`, `POST /api/host/unrace` | Show the readouts (once the race is classified); clear the race, release the grid and reopen play with no timer. |
 | `POST /api/host/team` | `{team, action: rename \| remove, name?}`. Refused once the race has run. |
 | `POST /api/host/budget` | `{budget: tight \| standard \| generous}`. Refused once any dial is locked. |
@@ -1327,6 +1451,27 @@ The suites (`node:test`, no dependencies) cover:
   under ten microseconds (measured: about a fifth of one); and the heaviest request (a first read
   of a race just started, which works out autopilot runs) stays under 10 ms of CPU through the
   cloud adapter (measured: 3 to 4 ms).
+- **Race day** (`tests/raceday.test.js`): the room's address (a page at `localhost` never hands
+  its own address to an iPad; one network address, several, the organiser's own, `ROOM_ADDRESS`,
+  the hosted game, a linked laptop, a game started for this computer only, a computer on no
+  network); the ranking of a computer's addresses (Wi-Fi first, VPN and virtual adapters last,
+  link-local never); what the server says about itself, what it saves and what a restart keeps;
+  `/drive` opening the driver's page; the launchers' question; the grid walk's timing; **ten iPads
+  in one race**, run once over plain HTTP against the laptop's server and once through the cloud
+  host's adapter, on a virtual clock: six drivers reporting four times a second, one every 0.7 s,
+  one at irregular gaps of 0.1 to 1.5 s, one that loses a report in five and sleeps for six seconds
+  mid-race, one that backs up for four seconds, with the projector reading the live race and ten
+  hubs polling the state; no honest report refused, every driver still the driver at the flag, and
+  the request rate and server CPU measured (about 44 requests a second of racing; through the
+  adapter about 0.15 ms of CPU a request on average, well under 1% of one core); a reversing car
+  shown where it is, still with its driver, and an impossible jump backwards refused; and in
+  Chrome, **three iPads** (1180x820, 820x1180 and 1180x820, touch, each its own device with its own
+  storage) **and a 1920x1080 projector** in one race: join from the lobby's typed address with one
+  tap, a second device for a taken team watches, Drive from the hub takes the seat, the lobby
+  counts the iPads and shows one practising, the pads are thumb-sized and inset, the grid walk
+  names each team, a reload mid-race keeps the seat and the car's place, the host frees a seat
+  mid-race and a replacement iPad drives on, and the race is classified with no JavaScript error
+  on any screen.
 - **A busy machine is slow, not wrong.** The browser tests wait for what they check (the car where
   it should be, a line on the screen) and not for a length of time; a moment that passes, like the
   five lights or a three-second crash, is noted by the page itself; and every wait is given six

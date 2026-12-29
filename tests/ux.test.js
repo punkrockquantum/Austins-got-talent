@@ -145,7 +145,7 @@ test("the driver's page: arrow keys and thumb pads, no scrolling or zooming, the
   for (const file of ["drive.js", "raceview.js", "station.js", "podium.js", "readoutview.js", "host.js"]) assert.match(read(`public/js/${file}`), /from "(\/js|\.)\/f1car\.js"/, `${file} draws the same car`)
   /* The README says how to drive, in the quick start and in the race's own section. */
   const readme = read("README.md")
-  assert.match(readme.slice(0, readme.indexOf("## What Podium is")), /arrow keys on a laptop or two thumbs on a phone/, "the quick start says how to drive")
+  assert.match(readme.slice(0, readme.indexOf("## What Podium is")), /one iPad per team, two thumbs \(or a laptop's arrow keys\)/, "the quick start says how to drive")
   for (const w of ["**Up** accelerates", "**Down** brakes", "**Left** and **Right** steer", "**W A S D**", "racing line", "run-off strip", "barrier", "**Nobody\n  retires:**", "front wing", "public/js/f1car.js"]) assert.ok(readme.includes(w), `the README lacks "${w}"`)
   /* Computer cars and contact: said in the README, on the waiting screen and in the instructions, in the same words as the game uses. */
   const flat = readme.replace(/\s+/g, " ")

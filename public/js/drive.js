@@ -545,6 +545,8 @@ function render() {
   if (racing) {
     const g = entry()
     if (g && (!mine || shape !== `race:${state.race.startsAt}`)) {
+      /* A page that comes to a race already running picks its car up from the officials (see takeOver); one whose race was restarted on a new clock while it drove starts again from the grid. */
+      if (!mine) wasSeated = false
       shape = `race:${state.race.startsAt}`
       setup = carSetup(g.car)
       mine = createCar({ slot: g.slot, hold: g.hold })
@@ -552,7 +554,6 @@ function render() {
       clearMarks(fx)
       grid.key = ""
       resuming = false
-      wasSeated = false
     }
     return
   }

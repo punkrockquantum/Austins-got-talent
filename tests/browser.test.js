@@ -715,7 +715,7 @@ test("the race: enter from the hub → take the wheel on a phone → practise �
     assert.ok((await text(projector, '#gridChips [data-team="t2"]')).includes("No iPad yet · still at the tables"))
     assert.match(await text(projector, "#driveAddress"), /Scan the code, or type 127\.0\.0\.1:\d+\/drive$/, "one short address to type")
     assert.equal(await count(projector, "#raceLobby svg.qr path"), 1, "and one large QR code")
-    assert.equal(await text(projector, "#lobbyCount"), "1 of 2 teams with an iPad in the seat")
+    assert.equal(await text(projector, "#lobbyCount"), "1 of 3 teams with an iPad in the seat")
     assert.equal((await fetch(`${base}/drive`)).status, 200, "the short address opens the driver's page")
 
     /* The host starts the race: everyone is entered, and the lights come on everywhere. */
@@ -724,7 +724,7 @@ test("the race: enter from the hub → take the wheel on a phone → practise �
     await host.type("#pinInput", pin)
     await host.click("#loginGo")
     await host.waitFor(`document.getElementById("raceGrid")`, 8000, "the grid in the host controls")
-    assert.match(await text(host, '#raceGrid tr[data-team="t1"]'), /On the grid.*Driver ready/)
+    assert.match(await text(host, '#raceGrid tr[data-team="t1"]'), /On the grid.*Practising/)
     /* The lights are on for five seconds, once: each screen notes them as they come, however long this test is kept waiting. */
     const projectorLights = await projector.witness("lights", `document.getElementById("liveRace") && document.querySelectorAll("#startLights i.on").length >= 1`)
     const phoneLights = await phone.witness("lights", `!document.getElementById("driveView").classList.contains("hidden") && document.querySelectorAll("#lights i.on").length >= 1`)
