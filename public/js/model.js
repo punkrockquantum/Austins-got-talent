@@ -106,7 +106,7 @@ const PHYSICS = {
       capex: pay.id === "buy" ? price : 0,
       opex: price * (pay.rate + supportRate),
       fia: [],
-      notes: pay.id !== chosen.id ? [`${vendor.name} has no as-a-service programme: this is priced as a lease.`] : [],
+      notes: pay.id !== chosen.id ? [`GreenLake is HPE's programme: with ${vendor.name} this is priced as a lease.`] : [],
       payment: pay.id,
     }
   },

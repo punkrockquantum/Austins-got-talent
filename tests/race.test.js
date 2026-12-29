@@ -19,7 +19,7 @@ import { GOOD, IDS, pick, finishedAt } from "./routes.js"
 const standard = carSetup()
 const standardRun = simulate(standard)
 const faster = (run) => ((standardRun.finishT - run.finishT) / standardRun.finishT) * 100
-const BREACH_ALL = { link: "single", path: "darkfibre", garage: "wifi", vendor: "dgx", payment: "buy", support: "basic", location: "cheap", cooling: "air", power: "boost", size: "large", chips: "gpu", storage: "cache" }
+const BREACH_ALL = { link: "single", path: "darkfibre", garage: "wifi", vendor: "lenovo", payment: "buy", support: "basic", location: "cheap", cooling: "air", power: "boost", size: "large", chips: "gpu", storage: "cache" }
 /** The best car the game allows: the highest-FIT answer at every table, with the largest upgrade on each. */
 function bestTeam() {
   const choices = {}

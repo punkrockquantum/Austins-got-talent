@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile, readFile, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createApp, migrateState, RACE_FORMAT, DEFAULT_PINS, PIN_NAMES, resolvePins, pinSummary } from "../server.mjs"
-import { TEAM_COLORS, TEAM_NAME_MAX, RECENT_MAX, UPGRADES, STATIONS, tablePoints, upgradeSeconds } from "../public/js/catalog.js"
+import { TEAM_COLORS, TEAM_NAME_MAX, RECENT_MAX, UPGRADES, STATIONS, tablePoints, upgradeSeconds, currentOption } from "../public/js/catalog.js"
 import { boardFor, teamSeconds, standings } from "../public/js/model.js"
 import { tableStory } from "../public/js/report.js"
 import { phaseOf } from "../public/js/session.js"
@@ -72,7 +72,7 @@ async function lockAll(teamId, station, choices = pick(station)) {
   return last
 }
 const upgradeAs = (station, teamId, id, pin = PINS.leader, signedInAt = station) => call("/api/architect/upgrade", { station, team: teamId, upgrade: id }, pin, signedInAt)
-const OVER_CAP = { vendor: "dgx", payment: "buy", support: "4h" }
+const OVER_CAP = { vendor: "lenovo", payment: "buy", support: "4h" }
 const teamOf = (json, id) => json.teams.find((t) => t.id === id)
 const stateNow = async () => (await call("/api/state")).json
 const timer = (body) => host("/api/host/timer", body)
@@ -199,7 +199,7 @@ test("the budget level: Standard by default, the host can change it until the fi
   assert.equal((await host("/api/host/budget", { budget: "infinite" })).status, 400)
   assert.equal((await host("/api/host/budget", { budget: "generous" })).json.settings.budget, "generous")
   assert.equal((await host("/api/host/budget", { budget: "tight" })).json.settings.budget, "tight", "the level can change again before the first lock")
-  await tap(a.id, "oem", { vendor: "tier1" })
+  await tap(a.id, "oem", { vendor: "hpe" })
   const late = await host("/api/host/budget", { budget: "standard" })
   assert.equal(late.status, 409)
   assert.match(late.json.error, /already locked choices on the Tight budget/)
@@ -381,7 +381,7 @@ test("scoring: seconds add up over finished tables, an unfinished table is the s
   await lockAll(zone.id, "oem")
   await lockAll(zone.id, "dc")
   await lockAll(over.id, "oem", OVER_CAP)
-  await tap(part.id, "oem", { vendor: "tier1" })
+  await tap(part.id, "oem", { vendor: "hpe" })
   await tap(part.id, "oem", { payment: "lease" })
   const s = await stateNow()
   const rows = Object.fromEntries(standings(s).map((r) => [r.team.name, r]))
@@ -501,7 +501,7 @@ test("entering the race: a team with a finished table locks its car when it choo
   assert.deepEqual(teamsOnly(started.json.race.grid).map((g) => g.id), [a.id, c.id, b.id], "the grid is the ladder (level teams in name order)")
   assert.deepEqual(started.json.race.grid.map((g) => Boolean(g.npc)), [false, false, false, ...Array(9).fill(true)], "and nine computer cars fill it to twelve, behind the three teams")
   assert.equal((await enter(b.id)).status, 409)
-  assert.match((await tap(c.id, "oem", { vendor: "tier1" })).json.error, /The race has started/)
+  assert.match((await tap(c.id, "oem", { vendor: "hpe" })).json.error, /The race has started/)
   assert.equal((await upgradeAs("compute", a.id, UPGRADES.compute[1].id)).status, 409)
 
   /* Clear the race: the grid is released and play reopens. */
@@ -819,7 +819,7 @@ test("the projector starts the race with the race password, during a running tim
 test("time up: a finished table still counts and can still earn its upgrade; a table left part-way stays on the standard setup", async () => {
   const [a] = await newGame("Late")
   await lockAll(a.id, "dc")
-  await tap(a.id, "oem", { vendor: "tier1" })
+  await tap(a.id, "oem", { vendor: "hpe" })
   await timer({ action: "start", minutes: 1 })
   app.getState().clock.endsAt = Date.now() - 1
   const refused = await tap(a.id, "oem", { payment: "lease" })
@@ -993,7 +993,7 @@ test("a save written before the simplification loads cleanly: teams and choices 
     for (const t of s.teams) assert.deepEqual(Object.keys(t).sort(), ["choices", "color", "entered", "finished", "id", "name", "touched", "upgrades"], "reviews, attempts, ghosts, plans and read briefs are dropped")
     assert.deepEqual(s.teams.map((t) => t.entered), [null, null], "nobody is on the grid: the old race is gone")
     const [one, two] = s.teams
-    assert.deepEqual(one.choices, saved.teams[0].choices, "every choice is kept")
+    assert.deepEqual(one.choices, { ...saved.teams[0].choices, vendor: currentOption("vendor", saved.teams[0].choices.vendor) }, "every choice is kept (the hardware under its new id)")
     assert.deepEqual(one.finished.network, { at: saved.teams[0].submitted.network, fit: 95, seconds: 0.32, status: "zone", inZone: true }, "the approved table is finished")
     assert.deepEqual([one.finished.oem.seconds, one.finished.oem.penalty], [-0.36, 0.36], "the budget rule applies to an old game too: OEMs was over its CapEx cap")
     assert.equal(one.finished.oem.status, "over", "a table with three locks is finished whatever its old review status: this one was locked and queued, never approved")
@@ -1040,7 +1040,7 @@ test("older saves migrate too: retired tables and stray keys go, an old locked p
     tables: { network: { team: "t1" } }, queues: { network: [{ team: "t2" }] }, architects: { network: { available: true } }, pitches: {},
     teams: [
       { id: "t1", name: "Old", rank: 3, tier: "midfield", choices: { cpu: "grace", link: "redundant" }, architect: { enabled: true }, briefRead: { network: 5 }, upgrades: { network: { id: "steering", gain: 9 } } },
-      { id: "t2", name: "Locked", choices: { ...pick("oem") }, plans: { network: plan }, submitted: { network: 1000 }, reviews: { network: { status: "approved", by: "A", at: 2000, points: 25 }, oem: { status: "sentBack", by: "B", at: 3000, reason: "Again" } }, pitch: { network: 25 }, attempts: { network: 1 }, previous: { oem: { vendor: "dgx" } } },
+      { id: "t2", name: "Locked", choices: { ...pick("oem") }, plans: { network: plan }, submitted: { network: 1000 }, reviews: { network: { status: "approved", by: "A", at: 2000, points: 25 }, oem: { status: "sentBack", by: "B", at: 3000, reason: "Again" } }, pitch: { network: 25 }, attempts: { network: 1 }, previous: { oem: { vendor: "lenovo" } } },
       null, "junk",
     ],
   })
@@ -1063,7 +1063,7 @@ test("older saves migrate too: retired tables and stray keys go, an old locked p
 
 test("saved clocks, races and tickers: old phases become open play, a timer carries on, a race in today's format is kept and an older one is cleared", () => {
   const teams = () => [
-    { id: "t1", name: "Scuderia Silicon", color: "#e10600", choices: { ...pick("network"), vendor: "tier1" }, touched: { network: 900, oem: 950 }, finished: { network: { at: 1000 } }, upgrades: { network: { id: UPGRADES.network[0].id, gain: 7, at: 1500, by: "Sam" } } },
+    { id: "t1", name: "Scuderia Silicon", color: "#e10600", choices: { ...pick("network"), vendor: "hpe" }, touched: { network: 900, oem: 950 }, finished: { network: { at: 1000 } }, upgrades: { network: { id: UPGRADES.network[0].id, gain: 7, at: 1500, by: "Sam" } } },
     { id: "t2", name: "Photon Racing", color: "#00a3ff", choices: {} },
   ]
   const settings = { briefMinutes: 5, playMinutes: 35, budget: "tight", stations: ["network", "oem", "dc", "compute"] }
@@ -1078,7 +1078,7 @@ test("saved clocks, races and tickers: old phases become open play, a timer carr
     assert.deepEqual(s.settings, { budget: "tight", stations: ["network", "oem", "dc", "compute"] }, "the budget level is kept")
     assert.deepEqual([s.id, s.version, s.teamSeq], ["host-run", 41, 2])
     const [t1] = s.teams
-    assert.deepEqual(t1.choices, { ...pick("network"), vendor: "tier1" })
+    assert.deepEqual(t1.choices, { ...pick("network"), vendor: "hpe" })
     const board = boardFor("network", pick("network"), "tight")
     assert.deepEqual(t1.finished, { network: { at: 1000, fit: board.fit, seconds: board.seconds, status: board.status, inZone: board.inZone } }, "a finished table is re-scored on the saved budget")
     assert.deepEqual(t1.upgrades, board.inZone ? { network: { id: UPGRADES.network[0].id, gain: UPGRADES.network[0].gain, at: 1500, by: "Sam" } } : {}, "an upgrade's gain always comes from the catalog")
@@ -1262,7 +1262,7 @@ test("a game saved by the previous version loads: renamed settings are carried o
   const s = migrateState(structuredClone(saved))
   const [kept, oldKit] = s.teams
   /* The two renamed settings. */
-  assert.deepEqual([oldKit.choices.vendor, oldKit.choices.power, kept.choices.power], ["lastgen", "rated", "rated"], "the old ids of the last-generation servers and the rated power setting are carried over")
+  assert.deepEqual([oldKit.choices.vendor, kept.choices.vendor, oldKit.choices.power, kept.choices.power], ["dell", "lenovo", "rated", "rated"], "the old ids of the hardware and the rated power setting are carried over")
   assert.deepEqual(Object.keys(oldKit.choices).sort(), ["payment", "power", "support", "vendor"], "no choice is lost")
   assert.deepEqual(s.sync.queue.map((op) => op.value), ["rated"], "a change still waiting for the main host is carried over too")
   assert.deepEqual([oldKit.finished.oem.at, oldKit.finished.oem.status, oldKit.finished.oem.seconds], [4500, "off", 0], "the standard setup, locked, still finds nothing")

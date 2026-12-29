@@ -624,6 +624,7 @@ function start() {
               board.breaches.filter((b) => b.kind === "fia").map((b) => tick(false, b.text)))),
           el("section", { class: "verdict-card" }, el("h3", {}, "Your three choices"),
             el("ul", { class: "choices", id: "verdictChoices" }, C.decisionsFor(station.id).map((d) => el("li", {}, `${d.name}: `, el("b", {}, d.options.find((o) => o.id === board.choices[d.id]).name)))),
+            board.notes.map((note) => el("p", { class: "small choice-note" }, note)),
             sceneThumb(board))),
         todayCard(station, board),
         foundMore(station, board),

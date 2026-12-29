@@ -340,7 +340,7 @@ function networkScene(root, still) {
 
 /* ------------------------------------------------------------ OEMs: the rack row and the purse */
 
-const HW_LABEL = { lastgen: "Last-generation kit", tier1: "Dell · HPE · Lenovo", dgx: "NVIDIA DGX" }
+const HW_LABEL = { dell: "Dell, from stock", hpe: "HPE, built to order", lenovo: "Lenovo GPU systems" }
 const FIX_LABEL = { basic: "Fix in 72 h: parts by post", nbd: "Fix next day", "4h": "Fix in 4 h, 24/7" }
 
 function oemScene(root) {
@@ -388,7 +388,8 @@ function oemScene(root) {
     rack.setAttribute("class", `oem-rack hw-${has("vendor") ? ch.vendor : "open"}`)
     root.dataset.hardware = has("vendor") ? ch.vendor : "open"
     hwText.textContent = has("vendor") ? HW_LABEL[ch.vendor] : ""
-    payText.textContent = has("payment") ? opt(board, "payment").name : ""
+    /* GreenLake with another OEM is priced as a lease: the jar says what was paid for. */
+    payText.textContent = !has("payment") ? "" : has("vendor") && board.payment !== ch.payment ? "Lease" : opt(board, "payment").name
     clock.setAttribute("class", `support-clock sup-${has("support") ? ch.support : "open"}`)
     if (look) {
       const perf = seen(look, "perf")
@@ -424,7 +425,7 @@ const SCENES = { compute: computeScene, dc: dcScene, network: networkScene, oem:
 const LABELS = {
   compute: {
     size: (b) => `${opt(b, "size").nodes} nodes: ${Math.round(b.values.cycles)} cycles a week`,
-    chips: (b) => `${{ cpu: "CPU only", mixed: "Mixed chips", gpu: "GPU heavy" }[b.choices.chips]}: ${Math.round(b.values.usage)}% of FIA cap`,
+    chips: (b) => `${{ cpu: "CPU only", mixed: "AMD CPU+GPU", gpu: "GPU heavy" }[b.choices.chips]}: ${Math.round(b.values.usage)}% of FIA cap`,
     storage: (b) => `${{ basic: "Office NAS", parallel: "Parallel files", cache: "Flash cache" }[b.choices.storage]}: nodes ${Math.round(b.values.feed)}% fed`,
   },
   dc: {
@@ -438,8 +439,8 @@ const LABELS = {
     garage: (b) => ({ wifi: "Garage Wi-Fi: breaks FIA 5.2", umbilical: "Wired umbilical: legal and steady", edge: "Edge cache: −20 ms in garage" })[b.choices.garage],
   },
   oem: {
-    vendor: (b) => `${{ lastgen: "Last-gen kit", tier1: "Dell/HPE/Lenovo", dgx: "NVIDIA DGX" }[b.choices.vendor]}: ${b.values.perf.toFixed(1)}× the old servers`,
-    payment: (b) => (b.payment === "buy" ? `Buy outright: ${money(b.caps.find((c) => c.id === "capex").used)} CapEx now` : `${b.payment === "aas" ? "As-a-service" : "Lease"}: ${money(b.caps.find((c) => c.id === "opex").used)} a year`),
+    vendor: (b) => `${{ dell: "Dell", hpe: "HPE", lenovo: "Lenovo" }[b.choices.vendor]}: ${b.values.perf.toFixed(1)}× the old servers`,
+    payment: (b) => (b.payment === "buy" ? `Buy outright: ${money(b.caps.find((c) => c.id === "capex").used)} CapEx now` : `${b.payment === "aas" ? "HPE GreenLake" : "Lease"}: ${money(b.caps.find((c) => c.id === "opex").used)} a year`),
     support: (b) => ({ basic: "Basic support: 72 h fixes", nbd: "Next-day support: 24 h fixes", "4h": "4-hour support: 4 h fixes" })[b.choices.support],
   },
 }

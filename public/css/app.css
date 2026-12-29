@@ -464,8 +464,9 @@ svg.cota { width: 100%; height: auto; display: block; background: #0b0d12; borde
 /* Before the hardware is chosen the rack is empty: outlines only. */
 .hw-open .srv-old { fill: none; stroke: #4b5563; stroke-width: 1.5; stroke-dasharray: 5 4; }
 .srv-new { fill: #3b82f6; opacity: 0; transform: translateX(-230px); transition: transform 0.5s ease calc(var(--i) * 70ms), opacity 0.5s ease calc(var(--i) * 70ms); }
-.hw-tier1 .srv-new, .hw-dgx .srv-new { opacity: 1; transform: none; }
-.hw-dgx .srv-new { fill: #76b900; }
+.hw-dell .srv-new, .hw-hpe .srv-new, .hw-lenovo .srv-new { opacity: 1; transform: none; }
+.hw-hpe .srv-new { fill: #34d399; }
+.hw-lenovo .srv-new { fill: #a78bfa; }
 .jar { fill: none; stroke: #94a3b8; stroke-width: 3; }
 .jar-fill { fill: #22c55e; }
 .clock-face { fill: #111827; stroke: #94a3b8; stroke-width: 3; }

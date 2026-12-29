@@ -26,7 +26,7 @@ const root = new URL("../", import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), "utf8")
 const ENV = { HOST_PIN: "host-sync", LEADER_PIN: "sa-sync", RACE_PIN: "race-sync" }
 const MAIN = "https://main.podium.test"
-const OVER_CAP = { vendor: "dgx", payment: "buy", support: "4h" }
+const OVER_CAP = { vendor: "lenovo", payment: "buy", support: "4h" }
 const dirs = []
 const tempDir = async () => {
   const dir = await mkdtemp(join(tmpdir(), "podium-sync-"))
@@ -194,7 +194,7 @@ test("offline: changes made while the main host is unreachable are kept across a
   const first = (await ask(a.app, "/api/teams", { name: "Offline One" })).json.team
   await lockTable(a.app, first.id, "network")
   const second = (await ask(a.app, "/api/teams", { name: "Offline Two" })).json.team
-  await ask(a.app, `/api/teams/${second.id}/choices`, { station: "oem", choices: { vendor: "tier1" } })
+  await ask(a.app, `/api/teams/${second.id}/choices`, { station: "oem", choices: { vendor: "hpe" } })
   assert.equal((await ask(a.app, `/api/teams/${first.id}/enter`, {})).status, 200)
   await a.sync()
   assert.deepEqual([a.info().status, a.info().pending], ["down", 7])
@@ -222,7 +222,7 @@ test("offline: changes made while the main host is unreachable are kept across a
   const there = main.app.getState()
   assert.deepEqual(there.teams.map((t) => [t.id, t.name]), [[first.id, "Offline One"], [second.id, "Offline Two"]])
   assert.ok(there.teams[0].finished.network && there.teams[0].entered, "the finished table and the entry arrived")
-  assert.deepEqual(there.teams[1].choices, { vendor: "tier1" })
+  assert.deepEqual(there.teams[1].choices, { vendor: "hpe" })
   assert.deepEqual([again.info().status, again.info().pending], ["ok", 0])
   const version = there.version
   await settle(again)
@@ -397,7 +397,7 @@ test("restarting the experience on the main host resets every linked computer, i
   await b.sync()
   await lockTable(b.app, team.id, "dc")
   const more = (await ask(b.app, "/api/teams", { name: "Made Offline" })).json.team
-  await ask(b.app, `/api/teams/${more.id}/choices`, { station: "oem", choices: { vendor: "tier1" } })
+  await ask(b.app, `/api/teams/${more.id}/choices`, { station: "oem", choices: { vendor: "hpe" } })
   assert.equal(b.info().pending, 5)
   net.down.delete(MAIN)
 
@@ -636,7 +636,7 @@ test("entering the race on a linked computer reaches the main host; choices are 
   }
   assert.equal((await ask(b.app, `/api/teams/${other.id}/choices`, { station: "dc", choices: { location: "colo" } })).status, 200, "another team plays on")
   /* The main host refuses a stale choice for an entered team however it arrives. */
-  const late = await ask(main.app, "/api/sync", { game: main.app.getState().id, ops: [{ op: "lock", team: team.id, station: "oem", key: "vendor", value: "tier1" }, { op: "enter", team: other.id }] })
+  const late = await ask(main.app, "/api/sync", { game: main.app.getState().id, ops: [{ op: "lock", team: team.id, station: "oem", key: "vendor", value: "hpe" }, { op: "enter", team: other.id }] })
   assert.deepEqual(late.json.results, [{ ok: false, error: "Your car is on the grid: it is locked" }, { ok: false, error: "Finish at least one table before entering the race" }])
 
   /* The host starts the race on the main host: the grid and the lights reach the linked computers; nothing can change any more. */
@@ -702,7 +702,7 @@ test("malformed, oversized and hostile sync requests are refused whole and chang
   /* Well-formed but not allowed: each is refused with the public route's own reason, and the rest of the batch still applies. */
   const mixed = await ask(main.app, "/api/sync", { game, ops: [
     { op: "lock", team: "t1", station: "dc", key: "cooling", value: "air" },
-    { op: "lock", team: "t1", station: "dc", key: "vendor", value: "tier1" },
+    { op: "lock", team: "t1", station: "dc", key: "vendor", value: "hpe" },
     { op: "lock", team: "t1", station: "dc", key: "power", value: "warp" },
     { op: "lock", team: "t9", station: "dc", key: "power", value: "cap85" },
     { op: "team", ref: "x1234567", name: "   " },
@@ -1255,7 +1255,7 @@ test("the order the tables finished in survives linking: a game played before it
   const dcChoices = { location: "colo", cooling: "reardoor", power: "cap85" }
   const dcAtTight = boardFor("dc", dcChoices, "tight")
   assert.deepEqual([(await lockTable(old, team.id, "dc", dcChoices)).json.finished.seconds, dcAtTight.seconds], [0.32, 0.3])
-  const oem = await lockTable(old, team.id, "oem", { vendor: "tier1", payment: "buy", support: "4h" })
+  const oem = await lockTable(old, team.id, "oem", { vendor: "hpe", payment: "buy", support: "4h" })
   assert.deepEqual([oem.json.finished.seconds, oem.json.finished.penalty], [-0.17, 0.17], "at Standard: $600k over")
   const before = old.getState().teams[0]
   assert.ok(before.finished.dc.at < before.finished.oem.at)

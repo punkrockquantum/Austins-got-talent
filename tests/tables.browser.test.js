@@ -223,7 +223,7 @@ test("a blown budget is said where a team will see it: the verdict, the hub, the
   try {
     /* A second team that stays inside its budget, for the ladder. */
     const clean = (await post("/api/teams", { name: "Clean" })).team
-    for (const [key, value] of Object.entries({ vendor: "tier1", payment: "aas", support: "4h" })) await post(`/api/teams/${clean.id}/choices`, { station: "oem", choices: { [key]: value } })
+    for (const [key, value] of Object.entries({ vendor: "hpe", payment: "aas", support: "4h" })) await post(`/api/teams/${clean.id}/choices`, { station: "oem", choices: { [key]: value } })
 
     await page.goto(`${base}/station.html?station=oem`)
     await page.waitFor(`document.getElementById("teamName")`, 8000, "the Add your team box")
@@ -234,7 +234,7 @@ test("a blown budget is said where a team will see it: the verdict, the hub, the
     await toChoices(page)
     assert.equal(await text(page, "#missionBudget"), BUDGET_RULE, "and on the mission card")
     assert.equal(await count(page, "#missionCut"), 0, "full caps: nothing to say yet")
-    await choose(page, "vendor", "dgx")
+    await choose(page, "vendor", "lenovo")
     await choose(page, "payment", "buy")
     /* Two locks already settle it: the bar says so before the third, in the same place and height as any other state. */
     assert.equal(await text(page, '#tableBoard .capbar[data-cap="capex"] .capbar-consequence'), "Over the cap whatever you choose next.")
@@ -327,7 +327,7 @@ test("a blown budget is said where a team will see it: the verdict, the hub, the
       const card = await sa.evaluate(`[...document.querySelectorAll("#saCards .sa-card")].find((c) => c.textContent.includes("Spender")).innerText`)
       assert.match(card, /Budget blown/)
       assert.match(card, /−0\.35 s/)
-      for (const name of ["NVIDIA DGX, newest", "Buy outright", "4-hour, 24/7"]) assert.ok(card.includes(name), `the SA sees the choice by name: ${name}`)
+      for (const name of ["Lenovo", "Buy outright", "4-hour, 24/7"]) assert.ok(card.includes(name), `the SA sees the choice by name: ${name}`)
       assert.ok(card.includes("Not in the zone, so no upgrade: Budget blown: over the CapEx cap by $3.1M · 0.35 s time penalty · $300k CapEx at Connectivity, $500k CapEx at Datacenter, $600k CapEx at CFD taken from its other tables"), card)
       assert.equal(await count(sa, "[data-upgrade-for]") , 1, "only the team in the zone can be given an upgrade")
       assert.ok(await sa.evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`), "the SA view fits a phone")

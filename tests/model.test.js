@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import * as C from "../public/js/catalog.js"
 import { boardFor, evaluate, effectiveTeam, choicesOf, allBoards, FIT_ZONE, FIT_BREACH_MAX, secondsTotal, teamSeconds, teamScore, tableResult, standings, betterSetup, lockedDials, isFinished, SECONDS_MAX, PENALTY_MIN, PENALTY_MAX } from "../public/js/model.js"
 import { BRIEFS, briefText, briefCoreWordCount, settingLines } from "../public/js/briefs.js"
@@ -79,7 +80,7 @@ test("FIT: in the zone scores 80–100; crossing a cap or an FIA rule caps it at
   const inZone = boardFor("oem", pick("oem"))
   assert.equal(inZone.status, "zone")
   assert.ok(inZone.fit >= 80)
-  const overCap = boardFor("oem", { vendor: "dgx", payment: "buy", support: "4h" })
+  const overCap = boardFor("oem", { vendor: "lenovo", payment: "buy", support: "4h" })
   assert.equal(overCap.status, "over")
   assert.ok(overCap.fit <= FIT_BREACH_MAX, `over the CapEx cap: FIT ${overCap.fit}`)
   const capex = overCap.caps.find((c) => c.id === "capex")
@@ -122,20 +123,51 @@ test("the budget level moves every money cap line, never the power limits", () =
     assert.ok(counts[0] >= 1, `${s.id}: at least one answer even on a Tight budget`)
     assert.ok(counts[0] <= counts[1] && counts[1] <= counts[2], `${s.id}: ${counts}`)
   }
-  assert.equal(boardFor("oem", { vendor: "tier1", payment: "buy", support: "4h" }, "standard").status, "over")
-  assert.equal(boardFor("oem", { vendor: "tier1", payment: "buy", support: "4h" }, "generous").status, "zone", "Generous puts buying Dell, HPE or Lenovo within reach")
+  assert.equal(boardFor("oem", { vendor: "hpe", payment: "buy", support: "4h" }, "standard").status, "over")
+  assert.equal(boardFor("oem", { vendor: "hpe", payment: "buy", support: "4h" }, "generous").status, "zone", "Generous puts buying HPE's servers within reach")
   assert.equal(C.budgetFor("nonsense").id, C.DEFAULT_BUDGET)
 })
 
-test("as-a-service needs a vendor that offers it; DGX falls back to a lease with a note", () => {
-  const dgx = boardFor("oem", { vendor: "dgx", payment: "aas", support: "4h" })
-  assert.equal(dgx.payment, "lease")
-  assert.ok(dgx.notes.some((n) => /as-a-service/.test(n)))
+test("GreenLake is HPE's alone: with Dell or Lenovo it is priced as a lease, with a note; the hardware is a choice of the three OEMs", () => {
+  assert.deepEqual(C.decision("vendor").options.map((o) => o.name), ["Dell", "HPE", "Lenovo"])
+  assert.deepEqual(C.decision("vendor").options.filter((o) => o.aas).map((o) => o.id), ["hpe"], "only HPE offers it")
+  assert.equal(C.decision("payment").options.find((o) => o.id === "aas").name, "HPE GreenLake")
+  for (const vendor of ["dell", "lenovo"]) {
+    const other = boardFor("oem", { vendor, payment: "aas", support: "4h" })
+    assert.equal(other.payment, "lease")
+    assert.ok(other.notes.some((n) => /GreenLake is HPE's/.test(n) && n.includes(C.decision("vendor").options.find((o) => o.id === vendor).name)))
+    const lease = boardFor("oem", { vendor, payment: "lease", support: "4h" })
+    assert.deepEqual([other.fit, other.status, other.values.lead], [lease.fit, lease.status, lease.values.lead], "exactly what a lease would be")
+  }
+  const greenlake = boardFor("oem", { vendor: "hpe", payment: "aas", support: "4h" })
+  assert.deepEqual([greenlake.payment, greenlake.values.lead, greenlake.notes.length, greenlake.inZone], ["aas", 4, 0, true], "with HPE it is GreenLake: on site in four weeks")
+  assert.match(readFileSync(new URL("../public/js/station.js", import.meta.url), "utf8"), /board\.notes\.map\(/, "the verdict shows the note")
+  /* Earlier versions' ids still load. */
+  assert.deepEqual(["incumbent", "lastgen", "tier1", "dgx", "hpe"].map((id) => C.currentOption("vendor", id)), ["dell", "dell", "hpe", "lenovo", "hpe"])
   assert.equal(boardFor("oem", pick("oem")).payment, "aas")
 })
 
+test("CFD: the AMD choice opens FP64 too: its GPU partition runs the solver in double precision, so it does more cycles inside less of the FIA cap", () => {
+  const chips = Object.fromEntries(C.decision("chips").options.map((o) => [o.id, o]))
+  assert.deepEqual(Object.values(chips).map((o) => o.name), ["CPU only", "AMD CPU + GPU", "GPU heavy"])
+  for (const id of ["mixed", "gpu"]) assert.match(chips[id].text, /FP64/, `${chips[id].name} names FP64`)
+  assert.ok(!/FP64/.test(chips.cpu.text))
+  assert.ok(chips.mixed.cycles > chips.cpu.cycles && chips.mixed.capShare < chips.cpu.capShare, "more cycles a node for less of the allowance than CPUs alone")
+  assert.ok(chips.mixed.cycles / chips.mixed.capShare > chips.gpu.cycles / chips.gpu.capShare, "and more for each unit of the allowance than GPUs alone")
+  const amd = boardFor("compute", { size: "medium", chips: "mixed", storage: "parallel" })
+  const cpu = boardFor("compute", { size: "medium", chips: "cpu", storage: "parallel" })
+  assert.ok(amd.inZone && cpu.inZone)
+  assert.deepEqual([amd.values.cycles, amd.values.usage].map((v) => Math.round(v * 10) / 10), [14.4, 84.8])
+  assert.ok(amd.values.cycles > cpu.values.cycles && amd.values.usage < cpu.values.usage)
+  assert.equal(amd.fit, cpu.fit, "and it is as good an answer as CPUs alone: no hint sends the team back to them")
+  assert.ok(!/CPU-only/.test(amd.hint))
+  assert.equal(boardFor("compute", { size: "medium", chips: "gpu", storage: "parallel" }).inZone, false, "sixteen GPU-heavy nodes are over the cap: FP64 counts against them")
+  assert.match(BRIEFS.compute.decisions.find((d) => d.id === "chips").settings.mixed, /^AMD CPU \+ GPU: .*FP64/, "and the brief says so")
+  assert.ok(BRIEFS.compute.provider.some((line) => /FP64/.test(line) && /AMD/.test(line)), "the provider's part names the opening")
+})
+
 test("a table is finished when its three dials hold a choice; only finished tables keep their dials in the race", () => {
-  const team = { name: "A", choices: { ...finishedAt(["network", "dc"]), vendor: "tier1", payment: "lease" } }
+  const team = { name: "A", choices: { ...finishedAt(["network", "dc"]), vendor: "hpe", payment: "lease" } }
   assert.deepEqual(lockedDials(team, "oem"), ["vendor", "payment"])
   assert.equal(isFinished(team, "oem"), false)
   assert.equal(isFinished(team, "network"), true)
@@ -255,7 +287,7 @@ test("the hint keeps the facts and drops the verdicts: no setting is called a br
 test("what we learned: the four principles with how the room did on each", () => {
   const state = { settings: { budget: "standard", stations: IDS }, teams: [
     { name: "A", choices: GOOD, upgrades: { dc: { id: C.UPGRADES.dc[0].id } } },
-    { name: "B", choices: { ...finishedAt(["network"]), vendor: "dgx", payment: "buy", support: "4h" } },
+    { name: "B", choices: { ...finishedAt(["network"]), vendor: "lenovo", payment: "buy", support: "4h" } },
     { name: "C", choices: { link: "redundant" } },
   ] }
   const learned = learnedFor(state)
@@ -309,7 +341,7 @@ test("the team total adds up the finished tables", () => {
   assert.ok(ev.secondsTotal > 1 && ev.secondsTotal <= 4 * SECONDS_MAX)
   assert.equal(teamSeconds({ choices: GOOD }, "standard", IDS), sum, "every table finished: every table counts")
   assert.equal(teamSeconds({ choices: finishedAt(["network", "dc"]) }, "standard", IDS), Math.round((ev.seconds.network + ev.seconds.dc) * 100) / 100, "only finished tables count")
-  assert.equal(teamSeconds({ choices: { link: "redundant", path: "crossconnect", vendor: "tier1" } }, "standard", IDS), 0, "a table left part-way finds nothing")
+  assert.equal(teamSeconds({ choices: { link: "redundant", path: "crossconnect", vendor: "hpe" } }, "standard", IDS), 0, "a table left part-way finds nothing")
   const score = teamScore({ choices: GOOD }, "standard", IDS)
   assert.deepEqual([score.done, score.seconds, score.points], [4, sum, IDS.reduce((a, id) => a + C.tablePoints(ev.fit[id]), 0)])
   assert.ok(score.points > 95 && score.points <= 4 * C.TABLE_POINTS_MAX, "four in-zone tables give about 100 table points")

@@ -662,7 +662,7 @@ test("the race: enter from the hub → take the wheel on a phone → practise �
     assert.ok((await text(hub, "#driveAddress")).includes("/drive"), "the address for a phone")
     assert.equal(await count(hub, "#onGrid svg.qr path"), 1, "and a QR code to scan instead of typing it")
     assert.ok((await stateNow()).teams[0].entered, "the server has the entry")
-    assert.equal((await post("/api/teams/t1/choices", { station: "oem", choices: { vendor: "tier1" } })).status, 409, "and refuses further choices for that team")
+    assert.equal((await post("/api/teams/t1/choices", { station: "oem", choices: { vendor: "hpe" } })).status, 409, "and refuses further choices for that team")
     await hub.click('.hub-tile[data-station="oem"]')
     await hub.waitFor(`(document.getElementById("bannerSlot")?.textContent || "").includes("Your car is on the grid")`, 8000, "the table says the car is locked")
     assert.equal(await count(hub, "#tableBoard .seg-btn:not(:disabled)"), 0, "its dials are closed")

@@ -35,8 +35,9 @@ Three steps, about five minutes, on a Mac or a Windows laptop. No account is nee
   that first page. On linked computers the event is run from the main host, and the page links to
   the main host's as well. Host controls asks for [the host PIN](#the-host-pin).
 - **One version everywhere:** before an event, download the ZIP again on every computer and
-  redeploy the main host. This version changed the budget rule, what the race sends and how long
-  the start takes (a flight over the circuit comes first): old and new copies cannot share an event. A game saved by an older version still loads, under the new rules.
+  redeploy the main host. This version changed the budget rule, what the race sends, how long
+  the start takes (a flight over the circuit comes first) and the names of the hardware choices
+  (Dell, HPE, Lenovo): old and new copies cannot share an event. A game saved by an older version still loads, under the new rules.
 - **To stop**, close the window. The game is saved: starting again carries on where it was.
 - **Linking, for the organiser:** put the main host's address in `main-host.txt` (on GitHub, so every
   download is linked) or under **Host controls → Main host** ([more](#linked-games-several-computers-one-event)).
@@ -361,7 +362,7 @@ moves every table's CapEx and OpEx cap lines, never the physical power limits.
 | --- | --- | --- |
 | Tight | 85% of Standard | One or two clean answers per table: a harder, more focused session. |
 | Standard (default) | The season's allowance | Two to five answers per table. |
-| Generous | 125% of Standard | Premium options come within reach (for example buying Dell, HPE or Lenovo outright, or dark fibre). |
+| Generous | 125% of Standard | Premium options come within reach (for example buying HPE's servers outright, or dark fibre). |
 
 ### One budget per team: blowing it costs time, here and at the other tables
 
@@ -391,7 +392,7 @@ cap), and the slices belong to one team budget. Going over either money cap at a
 - **What cannot be clawed back becomes time.** If the other tables cannot cover the overspend (or
   there is no table left), the rest adds up to **0.10 s** more, in proportion to the share that was
   not recovered. So one table can cost at most **0.40 s per lap**.
-- **Worked example (Standard):** a team buys NVIDIA DGX outright with 4-hour support at OEMs: $6.5M
+- **Worked example (Standard):** a team buys Lenovo's GPU systems outright with 4-hour support at OEMs: $6.5M
   against a $3.4M CapEx cap, $3.1M over (91% of the cap). Penalty 0.30 s. Connectivity gives up
   $300k of CapEx, Datacenter & Power $500k and CFD $600k; $1.7M cannot be recovered, which adds
   0.05 s. The table costs the team **0.35 s per lap**, and its three other tables have less to
@@ -452,8 +453,8 @@ or less.
 
 | Dial | Settings |
 | --- | --- |
-| Hardware | ★ Last-generation servers · Dell, HPE or Lenovo · NVIDIA DGX, newest |
-| How you pay | ★ Buy outright · Lease · As-a-service (Dell, HPE or Lenovo only; DGX falls back to a lease) |
+| Hardware | ★ Dell (servers from stock: $2.4M, 1.4×, 4 weeks) · HPE (its latest servers: $4.0M, 2.2×, 10 weeks, or 4 with GreenLake) · Lenovo (its newest GPU systems: $6.5M, 3.2×, 18 weeks) |
+| How you pay | ★ Buy outright · Lease · HPE GreenLake (as-a-service; only HPE offers it: with Dell or Lenovo it is priced as a lease, and the board says so) |
 | Race-weekend support | ★ Basic · Next business day · 4-hour, 24/7 |
 
 *Principle:* new hardware only helps if it arrives before the first race and is fixed fast.
@@ -490,7 +491,7 @@ peak FP64 rate.
 | Dial | Settings |
 | --- | --- |
 | Cluster size | ★ 8 nodes · 16 nodes · 28 nodes |
-| Chips | ★ CPU only · Mixed CPU + GPU · GPU heavy |
+| Chips | ★ CPU only · AMD CPU + GPU (its GPU partition runs the solver in FP64: 0.9 cycles a week a node for 5.3% of the cap, against 0.75 for 5.6% on CPUs alone) · GPU heavy |
 | Storage | Parallel + flash cache · Parallel file system · ★ Office NAS |
 
 *Principle:* aero gains come from design cycles per week, inside the FIA's compute cap.
@@ -501,11 +502,11 @@ flash (+1.0%).
 
 - Connectivity: two paths + cross-connect + umbilical (95); + edge cache (87); satellite +
   cross-connect + umbilical (87).
-- OEMs: Dell/HPE/Lenovo lease + 4-hour (94); Dell/HPE/Lenovo as-a-service + 4-hour (94).
+- OEMs: HPE lease + 4-hour (94); HPE GreenLake + 4-hour (94).
 - Datacenter & Power: colo + rear-door + 85% cap (93); colo + liquid + 85% cap (91); and three more
   colo combinations.
-- CFD: 16 nodes + CPU + parallel (91); 16 nodes + CPU + flash cache (88); 16 nodes + mixed + parallel
-  (84).
+- CFD: 16 nodes + CPU + parallel (91); 16 nodes + AMD CPU + GPU + parallel (91, with 14.4 design
+  cycles a week against 12); either with the flash cache (88).
 
 **The standard setup** scores 18 (Connectivity: breaks FIA 5.3), 33 (OEMs), 20 (Datacenter & Power:
 the factory room cannot power the cluster) and 61 (CFD: too few cycles).
@@ -536,7 +537,7 @@ tab is hidden or the device asks for reduced motion. Thumbnails (the verdict, th
 | CFD Supercomputer | An F1 car in a **wind tunnel**, a tunnel display and an "Aero efficiencies found this week" counter | Streamline count follows design cycles; the flow turns smooth once nodes are fed (≥ 90%) and cycles reach 10; downforce arrows grow; the display shows "Lap time −0.xx s"; over the FIA cap a red FIA 2.4 flag flashes and cycles read "not allowed". |
 | Datacenter & Power | A hall cross-section with six racks, a PUE meter and a power meter against the kW available | Rack glow follows GPU speed; throttled racks dim and read "GPUs running at 70%"; heat shimmer with air cooling (throttled or boosted); air flow, rear-door strips or liquid loops by cooling; N+1 generators appear at the colo. |
 | Connectivity | The circuit on the left, the factory on the right, packets travelling between them | Packet speed follows latency ("Strategy call lands in 110 ms"); a second path appears with two paths, a satellite and a third path with satellite backup; packets drop on the public internet or a single tunnel; garage Wi-Fi flashes an FIA 5.2 flag; an edge cache appears in the garage. |
-| OEMs | A rack row, a performance bar against 2× the old servers, CapEx and OpEx jars, a support clock and a lead-time calendar | Old servers slide out for current-generation or DGX ones; the bar fills; the jars fill by payment model (buy, lease, as-a-service); the clock reads 72 h, next day or 4 h; the delivery marker moves against the first race. |
+| OEMs | A rack row, a performance bar against 2× the old servers, CapEx and OpEx jars, a support clock and a lead-time calendar | Old servers slide out for the chosen OEM's (a colour each); the bar fills; the jars fill by payment model (buy, lease, GreenLake); the clock reads 72 h, next day or 4 h; the delivery marker moves against the first race. |
 
 **While a team is choosing, the table shows what is still possible, not where it started.** Before
 the third lock, nothing on the screen is worked out from the standard setup (`outlook` in

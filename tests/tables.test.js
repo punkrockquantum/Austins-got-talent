@@ -33,7 +33,7 @@ function partials(stationId) {
   for (const d of C.decisionsFor(stationId)) states = states.flatMap((s) => [s, ...d.options.map((o) => ({ ...s, [d.id]: o.id }))])
   return states.filter((s) => Object.keys(s).length < 3)
 }
-const OEM_BLOWN = { vendor: "dgx", payment: "buy", support: "4h" }
+const OEM_BLOWN = { vendor: "lenovo", payment: "buy", support: "4h" }
 
 /* ------------------------------------------------------------ no current-state tells */
 
@@ -76,7 +76,7 @@ test("before the verdict a table shows only what the locked choices decide: with
   assert.equal(compared, 4 * 3 * 2 * 37)
   for (const name of ["Red Kites", "Blue", "Team 7"]) for (const d of C.DECISIONS) assert.deepEqual(other.M.optionOrder({ name }, d.id).map((o) => o.id), M.optionOrder({ name }, d.id).map((o) => o.id), `${name}/${d.id}: the order of the settings is the same`)
   /* A team with a table part-way: what the hub, the strip and the ladder read is the same too. */
-  const partWay = { name: "Part", choices: { link: "redundant", path: "public", vendor: "tier1" } }
+  const partWay = { name: "Part", choices: { link: "redundant", path: "public", vendor: "hpe" } }
   for (const s of C.STATIONS) assert.deepEqual(other.M.tableResult(partWay, s.id), M.tableResult(partWay, s.id), `${s.id}: an unfinished table's result does not depend on the standard setup`)
   assert.deepEqual(other.M.teamScore(partWay), M.teamScore(partWay))
 })
@@ -121,7 +121,7 @@ test("the outlook: every target and cap as the band still possible, narrowing wi
   assert.deepEqual(two.fia.map((f) => f.rule), ["5.3"], "a single tunnel breaks FIA 5.3 whatever comes next")
   assert.deepEqual(two.rules, [{ rule: "5.2", state: "open" }, { rule: "5.3", state: "broken" }])
   assert.equal(M.outlook("network", { link: "redundant" }).rules[1].state, "kept")
-  assert.equal(M.outlook("oem", { vendor: "dgx", payment: "buy" }).caps[0].state, "over", "DGX bought outright is over the CapEx cap whatever the support")
+  assert.equal(M.outlook("oem", { vendor: "lenovo", payment: "buy" }).caps[0].state, "over", "Lenovo's systems bought outright are over the CapEx cap whatever the support")
   assert.match(M.outlook("oem", {}).targets[0].display, /^\d\.\d to \d\.\d×$/, "a range says its unit once")
   assert.deepEqual(M.outlook("oem", { junk: "x", vendor: "nonsense" }).locked, {}, "anything that is not a setting of this table is ignored")
 })
@@ -195,7 +195,7 @@ test("blowing the budget: a time penalty of 0.10 to 0.30 s by how far over, scal
     }
   }
   /* Further over costs more. */
-  const small = M.boardFor("oem", { vendor: "tier1", payment: "buy", support: "4h" })
+  const small = M.boardFor("oem", { vendor: "hpe", payment: "buy", support: "4h" })
   const large = M.boardFor("oem", OEM_BLOWN)
   assert.ok(small.overBudget && large.overBudget && small.seconds > large.seconds, `${small.seconds} for a small overspend, ${large.seconds} for a large one`)
   /* Not the budget: the hall's power, and the FIA's rules. */
@@ -210,7 +210,7 @@ test("blowing the budget: a time penalty of 0.10 to 0.30 s by how far over, scal
 })
 
 test("the clawback: an overspend comes out of the caps of the team's unfinished tables, each in proportion to what it can spare; what cannot be recovered adds to the penalty", () => {
-  /* The worked example of the README: DGX bought outright at OEMs, first, on a Standard budget. */
+  /* The worked example of the README: Lenovo's systems bought outright at OEMs, first, on a Standard budget. */
   const first = team(OEM_BLOWN, ["oem"])
   const ledger = M.budgetLedger(first)
   assert.deepEqual(ledger.order, ["oem"])
@@ -234,7 +234,7 @@ test("the clawback: an overspend comes out of the caps of the team's unfinished 
   assert.equal(M.boardFor("dc", pick("dc"), "standard", dc.cut).caps[0].cap, 500_000)
 
   /* A small overspend is recovered in full, in proportion to each table's room, and costs nothing extra. */
-  const small = team({ vendor: "tier1", payment: "buy", support: "4h" }, ["oem"])
+  const small = team({ vendor: "hpe", payment: "buy", support: "4h" }, ["oem"])
   const s = M.budgetLedger(small).tables.oem
   const rooms = Object.fromEntries(["network", "dc", "compute"].map((id) => [id, M.clawbackRoom(id).room.capex]))
   const total = Object.values(rooms).reduce((a, b) => a + b, 0)
@@ -302,9 +302,9 @@ test("the order the tables finished in decides who pays: the same choices in ano
 })
 
 test("the budget level is part of the sum: the same choices are worked out again at Tight, Standard and Generous", () => {
-  const t = team({ vendor: "tier1", payment: "buy", support: "4h" }, ["oem"])
+  const t = team({ vendor: "hpe", payment: "buy", support: "4h" }, ["oem"])
   const [tight, standard, generous] = LEVELS.map((level) => M.budgetLedger(t, level))
-  assert.deepEqual(generous.blown, [], "Generous puts buying Dell, HPE or Lenovo within reach: no overspend")
+  assert.deepEqual(generous.blown, [], "Generous puts buying HPE's servers within reach: no overspend")
   assert.equal(M.tableResult(t, "oem", "generous").inZone, true)
   assert.deepEqual([standard.blown, tight.blown], [["oem"], ["oem"]])
   assert.ok(tight.tables.oem.over.capex > standard.tables.oem.over.capex, "a tighter cap, a larger overspend")

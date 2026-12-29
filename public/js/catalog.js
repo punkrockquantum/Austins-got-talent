@@ -75,7 +75,7 @@ export const STATIONS = [
     color: "#f97316",
     architect: "OEM Solutions Architect",
     problem: "Refresh the hardware this season without blowing the CapEx envelope or the yearly cost cap.",
-    today: "Last-generation servers bought outright from the incumbent, with basic support.",
+    today: "Dell servers from stock, bought outright, with basic support.",
     looking: "Twice the old servers' performance, on site before the first race, fixed fast, inside both caps.",
     caps: { capex: 3_400_000, opex: 1_900_000 },
     rules: "Anything bought outright is CapEx; anything paid monthly or yearly is OpEx under the cost cap.",
@@ -87,7 +87,7 @@ export const STATIONS = [
     ],
     lesson: {
       why: "New hardware only helps if it arrives before the first race and is fixed fast.",
-      provider: "OEMs offer leasing and as-a-service, so customers refresh without spending the CapEx envelope.",
+      provider: "OEMs offer leasing, and HPE offers GreenLake as-a-service, so customers refresh without spending the CapEx envelope.",
     },
   },
   {
@@ -193,25 +193,25 @@ export const DECISIONS = [
 
   /* OEMs */
   {
-    id: "vendor", station: "oem", name: "Hardware", today: "lastgen",
-    what: "Which systems the team buys. The price is the list price, before you choose how to pay.",
-    why: "Newer hardware runs more simulations per dollar, but only if it arrives in time.",
-    how: "OEMs offer current-generation systems with delivery slots booked ahead of the season.",
+    id: "vendor", station: "oem", name: "Hardware", today: "dell",
+    what: "Which OEM's quote the team takes. The price is the list price, before you choose how to pay.",
+    why: "A bigger system runs more simulations, but only if it arrives in time.",
+    how: "OEMs quote this season's systems with delivery slots booked ahead.",
     options: [
-      opt("lastgen", "Last-generation servers", "The previous server generation, in stock at the supplier.", "$2.4M · 1.4× · 4 weeks", "last-generation servers", { price: 2_400_000, perf: 1.4, lead: 4, aas: false }),
-      opt("tier1", "Dell, HPE or Lenovo", "The latest server generation from a tier-one OEM.", "$4.0M · 2.2× · 10 weeks (4 as-a-service)", "current-generation Dell, HPE or Lenovo servers", { price: 4_000_000, perf: 2.2, lead: 10, aasLead: 4, aas: true }),
-      opt("dgx", "NVIDIA DGX, newest", "The newest GPU systems.", "$6.5M · 3.2× · 18 weeks", "NVIDIA DGX", { price: 6_500_000, perf: 3.2, lead: 18, aas: false }),
+      opt("dell", "Dell", "Dell's quote: servers held in stock.", "$2.4M · 1.4× · 4 weeks", "Dell's servers from stock", { price: 2_400_000, perf: 1.4, lead: 4, aas: false }),
+      opt("hpe", "HPE", "HPE's quote: its latest servers, built to order.", "$4.0M · 2.2× · 10 weeks (4 with GreenLake)", "HPE's latest servers", { price: 4_000_000, perf: 2.2, lead: 10, aasLead: 4, aas: true }),
+      opt("lenovo", "Lenovo", "Lenovo's quote: its newest GPU systems, built to order.", "$6.5M · 3.2× · 18 weeks", "Lenovo's newest GPU systems", { price: 6_500_000, perf: 3.2, lead: 18, aas: false }),
     ],
   },
   {
     id: "payment", station: "oem", name: "How you pay", today: "buy",
     what: "Whether the price lands on CapEx now or on OpEx every year.",
     why: "Buying spends the CapEx envelope now; leasing moves the cost into yearly OpEx.",
-    how: "Leasing and as-a-service let the customer refresh now and pay monthly, inside the cap.",
+    how: "Leasing and HPE GreenLake let the customer refresh now and pay monthly, inside the cap.",
     options: [
       opt("buy", "Buy outright", "Pay the whole price this year.", "100% of the price as CapEx", "buying outright", { rate: 0 }),
       opt("lease", "Lease", "Lease the hardware over three years.", "32% of the price a year as OpEx", "leasing", { rate: 0.32 }),
-      opt("aas", "As-a-service", "Pay monthly; the OEM holds stock and bundles support.", "35% a year as OpEx · Dell, HPE or Lenovo", "as-a-service", { rate: 0.35 }),
+      opt("aas", "HPE GreenLake", "As-a-service: pay monthly; HPE holds stock and bundles support.", "35% a year as OpEx · HPE only", "HPE GreenLake", { rate: 0.35 }),
     ],
   },
   {
@@ -276,11 +276,11 @@ export const DECISIONS = [
   {
     id: "chips", station: "compute", name: "Chips", today: "cpu",
     what: "What is in each node. The figures are per node.",
-    why: "CFD runs well on CPUs; GPUs are faster but burn the FIA allowance faster.",
+    why: "CFD runs on CPUs; GPUs are faster but burn the FIA allowance, unless they work in FP64.",
     how: "OEMs benchmark the customer's CFD code to pick the chips that do most inside the cap.",
     options: [
       opt("cpu", "CPU only", "High-memory CPUs in every node.", "0.75 cycles a week · 5.6% of the FIA cap · $150k", "CPU-only nodes", { nodePrice: 150_000, nodeOpex: 15_000, nodeKW: 10, cycles: 0.75, capShare: 5.625, io: 4 }),
-      opt("mixed", "Mixed CPU + GPU", "CPUs plus a small GPU partition in every node.", "0.8 cycles a week · 5.3% of the FIA cap · $185k", "mixed CPU and GPU nodes", { nodePrice: 185_000, nodeOpex: 22_000, nodeKW: 13, cycles: 0.8, capShare: 5.3, io: 6 }),
+      opt("mixed", "AMD CPU + GPU", "AMD CPUs plus an AMD GPU partition, running the solver in FP64.", "0.9 cycles a week · 5.3% of the FIA cap · $150k", "AMD CPU and GPU nodes", { nodePrice: 150_000, nodeOpex: 15_000, nodeKW: 13, cycles: 0.9, capShare: 5.3, io: 6 }),
       opt("gpu", "GPU heavy", "Mostly GPUs, measured at their peak FP64 rate.", "1 cycle a week · 6.5% of the FIA cap · $300k", "GPU-heavy nodes", { nodePrice: 300_000, nodeOpex: 35_000, nodeKW: 18, cycles: 1, capShare: 6.5, io: 9 }),
     ],
   },
@@ -303,15 +303,16 @@ export const decisionsFor = (stationId) => DECISIONS.filter((d) => d.station ===
 export const BASELINE_CHOICES = Object.fromEntries(DECISIONS.map((d) => [d.id, d.today]))
 export const validChoice = (id, value) => Boolean(decision(id)?.options.some((o) => o.id === value))
 /**
- * Settings whose id changed (the old ids hinted at the standard setup): a game saved, or a change
- * queued, by an earlier version is read through this.
+ * Settings whose id changed (the oldest ids hinted at the standard setup; the hardware is now a
+ * choice of three OEMs): a game saved, or a change queued, by an earlier version is read through
+ * this.
  */
-const RENAMED_OPTIONS = { vendor: { incumbent: "lastgen" }, power: { standard: "rated" } }
+const RENAMED_OPTIONS = { vendor: { incumbent: "dell", lastgen: "dell", tier1: "hpe", dgx: "lenovo" }, power: { standard: "rated" } }
 export const currentOption = (id, value) => RENAMED_OPTIONS[id]?.[value] || value
 /** One in-zone answer per table at the Standard budget (the tests). */
 export const REFERENCE_BUILD = {
   link: "redundant", path: "crossconnect", garage: "umbilical",
-  vendor: "tier1", payment: "aas", support: "4h",
+  vendor: "hpe", payment: "aas", support: "4h",
   location: "colo", cooling: "liquid", power: "cap85",
   size: "medium", chips: "cpu", storage: "parallel",
 }
